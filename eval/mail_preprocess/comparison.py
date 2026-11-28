@@ -251,7 +251,16 @@ def run(data, manifest, out, seed=42, selected=None, ruri_model=None, ruri_devic
             for suffix in ('ruri_stacked', 'combined_stacked'): report['models'][name+'_'+suffix] = {'status': ruri_status, **ruri_error}
     ruri_failures = [x for name, x in failed.items() if name.startswith('ruri_')]
     if ruri_failures: report['ruri'] = 'FAILED' if any(x['status'] == 'FAILED' for x in ruri_failures) else 'INSUFFICIENT_TRAINING_DATA'
-    report['overall_status'] = ('FAILED' if any(x['status'] == 'FAILED' for x in failed.values()) else 'INSUFFICIENT_TRAINING_DATA') if failed else 'DEPENDENCY_UNAVAILABLE' if unavailable else ruri_status if ruri_status in ('MODEL_UNAVAILABLE', 'DEPENDENCY_UNAVAILABLE', 'FAILED') else 'PASS'
+    if ruri_status == 'FAILED' or any(x['status'] == 'FAILED' for x in failed.values()):
+        report['overall_status'] = 'FAILED'
+    elif failed:
+        report['overall_status'] = 'INSUFFICIENT_TRAINING_DATA'
+    elif unavailable:
+        report['overall_status'] = 'DEPENDENCY_UNAVAILABLE'
+    elif ruri_status in ('MODEL_UNAVAILABLE', 'DEPENDENCY_UNAVAILABLE'):
+        report['overall_status'] = ruri_status
+    else:
+        report['overall_status'] = 'PASS'
     if embedding_cache is not None:
         import importlib.metadata
         write_json(root / 'ruri-truncation.json', {'unit': embedding_cache['UNIT_truncation'], 'context': embedding_cache['CONTEXT_truncation']})

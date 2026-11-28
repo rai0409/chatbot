@@ -128,3 +128,18 @@ def test_insufficient_data_preserves_baselines(tmp_path):
     assert report['overall_status']=='INSUFFICIENT_TRAINING_DATA'
     assert report['models']['char_lr']['status']=='INSUFFICIENT_TRAINING_DATA'
     assert report['models']['KEEP_ALL']['status']=='PASS'
+
+
+def test_model_failure_outranks_missing_dependency(tmp_path, monkeypatch):
+    from eval.mail_preprocess import backends, embeddings
+    class FailingRuri:
+        def __init__(self, path, device): raise RuntimeError('synthetic failure')
+    monkeypatch.setattr(embeddings, 'LocalRuri', FailingRuri)
+    available = backends.available
+    monkeypatch.setattr(backends, 'available', lambda name: None if name == 'lightgbm' else available(name))
+    d = dataset.load(FIXTURE); m = splits.make(d,42)
+    report = comparison.run(d,m,tmp_path/'out',42,['hgb','lightgbm'],str(tmp_path))
+    assert report['overall_status'] == 'FAILED'
+    assert report['models']['ruri_unit_lr']['status'] == 'FAILED'
+    assert report['models']['lightgbm_numeric']['status'] == 'DEPENDENCY_UNAVAILABLE'
+    assert report['models']['hgb_numeric']['status'] == 'PASS'
