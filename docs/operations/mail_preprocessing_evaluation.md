@@ -1,0 +1,32 @@
+# メール前処理の独立評価
+
+この実験経路は既存 mail_ingest の分類器・CLI・artifact や本番取り込みを変更しない。実データの旧ラベルを正解に自動変換しない。合成データでの値は実運用の性能を示さない。dataset_kind は synthetic / real を明示し、実データは匿名化と適切な管理のもとで別途準備する。
+
+## アノテーション
+
+構造は CONTENT（情報・会話）、HEADER（伝送構造）、SIGNATURE（署名）、LEGAL_FOOTER（法的定型）、SOCIAL（挨拶等）、SEPARATOR（装飾）、OTHER の７種。保持必要性 KEEP / EXCLUDE / UNKNOWN は構造とは独立し、引用・署名・定型であるだけでは除外しない。重要度 CRITICAL / NORMAL / UNKNOWN のうち CRITICAL は KEEP が必須。会話機能は APPROVAL, ACKNOWLEDGEMENT, REJECTION, REQUEST, QUESTION, ANSWER, REPORT, CORRECTION, CANCELLATION, CONDITION, APOLOGY, HOLD, THANKS, GREETING, COMMITMENT の複数ラベルで、[] は確認済み該当なし、null は未注釈を表す。quote_depth は非負整数または不明の null。
+
+UTF-8 JSON の schema_version は 1。dataset_id、dataset_kind、annotation_policy_version、records を指定する。各 record は mail_id、corpus_id、sender_group_id、thread_group_id、duplicate_group_id、subject、text、spans を持つ。グループ ID は匿名化済み識別子、未知は null。件名は context であり評価対象ではない。各 span は start、end、structure、retention、importance、speech_acts、quote_depth を持ち、Python Unicode code point の原文の半開区間として整列し、空白や CRLF を含む全体を重複・欠落なく覆う。正規化後の位置を原文 offset として使わない。
+
+## 分割と学習
+
+送信者、スレッド、duplicate group、および NFKC と空白正規化後の本文 SHA-256 で連結成分を作る。近似重複は duplicate_group_id で指定し、自動検出は提供しない。null は結合せず、不明件数と送信者分離の限界を manifest に記録する。６成分未満は拒否する。最初に train ３、dev・calibration・test 各１を確保し、残りを 60:20:10:10 の最大剰余法で割り当てる。manifest の割合は目標と実績を別々に記載する。
+
+train は学習、dev はモデル・特徴選定、calibration は校正と閾値決定、test は最終独立評価に使う。今回の CLI は dev のみ評価する。train の３-fold OOF 計画は各メールを一度検証し、成分を分離する。実際の Nested OOF 学習は未実装であり、後続では内部学習 fold ごとに TF-IDF、LR、Embedding 分類ヘッド、頻度統計、主分類器を再学習・再生成し、検証対象を混入させない。
+
+## 指標と予測
+
+予測 JSON は dataset_sha256、manifest_sha256、records を持ち、各 record は mail_id と、原文を完全に覆う start/end/action の spans を持つ。action は KEEP、EXCLUDE、REVIEW。REVIEW は保留であり検索用 KEEP ではない。span の交差ごとに非空白 Unicode code point を数える。KEEP のうち EXCLUDE されなかった割合が本文保持率、KEEP と予測された割合が検索可能本文率。既知の KEEP/EXCLUDE に対する EXCLUDE 予測を分母とする正解 EXCLUDE の割合が除外 precision、正解 EXCLUDE 中で EXCLUDE された割合が recall。UNKNOWN は主要精度指標から除き、文字数・メール数と UNKNOWN に対する除外を別途報告する。REVIEW 率の分母は全非空白文字。分母ゼロは null。構造別、メール別、成分別も出力する。
+
+KEEP_ALL は全範囲を KEEP。CONSERVATIVE_SEPARATOR は独立行の同一 ASCII 装飾文字 - = _ * が３文字以上連続する部分のみ EXCLUDE、前後の空白と改行は KEEP。いずれも正解を参照せず、既存分類器の結果ではない。
+
+## CLI
+
+```sh
+python -m eval.mail_preprocess validate --dataset synthetic.json
+python -m eval.mail_preprocess split --dataset synthetic.json --seed 42 --out splits.json
+python -m eval.mail_preprocess baseline --dataset synthetic.json --splits splits.json --out baseline-output
+python -m eval.mail_preprocess score --dataset synthetic.json --splits splits.json --predictions baseline-output/keep_all-predictions.json --out score.json
+```
+
+既存出力は上書きしない。分割はデータセットと manifest の fingerprint を検証し、dev 全件以外の予測を拒否する。次工程では文字 n-gram＋LR と Ruri＋分類ヘッドを特徴量供給モデル、LightGBM・CatBoost・XGBoost・HGB を統合分類器として比較する。CRF・BiGRU・Transformer は独立した追加効果を比較する。
