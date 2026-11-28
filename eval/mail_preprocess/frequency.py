@@ -30,11 +30,13 @@ def fit(records, config=None):
         idf[name] = [math.log((1+count)/(1+counts[g]))+1 for g in vocab[name]]
     stats = {'documents': count, 'unit_frequency': dict(sorted(unit_counts.items())), 'document_frequency': dict(sorted(df.items())), 'sender_document_frequency': {key: dict(sorted(value.items())) for key, value in sorted(sender.items())}, 'ngram_document_frequency': vocab_df, 'idf': idf}
     example = extract({'mail_id': 'schema', 'text': 'x', 'subject': ''})[0]
-    schema = {'version': 1, 'dense_features': sorted(example['dense']), 'categorical_features': sorted(example['categorical']), 'frequency_features': ['document', 'unit', 'sender_document'], 'vocabulary': vocab, 'weighting': 'count * (log((1 + mail_count)/(1 + mail_df)) + 1)'}
+    schema = {'version': 2, 'dense_features': sorted(example['dense']), 'categorical_features': sorted(example['categorical']), 'frequency_features': ['document', 'unit', 'sender_document'], 'vocabulary': vocab, 'weighting': 'count * (log((1 + mail_count)/(1 + mail_df)) + 1)'}
     return {'config': config, 'schema': schema, 'statistics': stats, 'schema_sha256': fingerprint(schema), 'statistics_sha256': fingerprint(stats)}
 
 
 def transform(record, model):
+    if model.get('schema', {}).get('version') != 2:
+        raise ContractError('unsupported feature schema version')
     rows = extract(record); vocab = model['schema']['vocabulary']; stats = model['statistics']
     lookup = {name: {g: i for i, g in enumerate(values)} for name, values in vocab.items()}
     for row in rows:

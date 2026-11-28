@@ -21,6 +21,7 @@ def targets(record, units):
     result = []
     for unit in units:
         structure, retention = Counter(), Counter()
+        critical = 0
         for span in record['spans']:
             start, end = max(span['start'], unit['start']), min(span['end'], unit['end'])
             if start >= end:
@@ -29,6 +30,8 @@ def targets(record, units):
             if count:
                 structure[span['structure']] += count
                 retention[span['retention']] += count
+                if span.get('importance') == 'CRITICAL':
+                    critical += count
         target = 'KEEP' if retention['KEEP'] else 'UNKNOWN' if retention['UNKNOWN'] else 'EXCLUDE' if retention['EXCLUDE'] else None
-        result.append({'mail_id': unit['mail_id'], 'unit_index': unit['unit_index'], 'structure_counts': dict(sorted(structure.items())), 'retention_counts': dict(sorted(retention.items())), 'retention_target': target})
+        result.append({'mail_id': unit['mail_id'], 'unit_index': unit['unit_index'], 'structure_counts': dict(sorted(structure.items())), 'retention_counts': dict(sorted(retention.items())), 'retention_target': target, 'non_whitespace': sum(retention.values()), 'critical_characters': critical})
     return result

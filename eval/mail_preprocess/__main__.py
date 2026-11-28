@@ -2,16 +2,19 @@
 import argparse
 import sys
 from pathlib import Path
-from . import baselines, dataset, feature_runner, metrics, splits
+from . import baselines, comparison, dataset, feature_runner, metrics, splits
 from .contracts import ContractError, read_json, write_json
 
 def main():
     parser = argparse.ArgumentParser()
     subs = parser.add_subparsers(dest='command', required=True)
-    for name in ('validate', 'split', 'baseline', 'score', 'features'):
+    for name in ('validate', 'split', 'baseline', 'score', 'features', 'compare'):
         p = subs.add_parser(name)
         p.add_argument('--dataset', required=True)
-        if name in ('baseline', 'score', 'features'): p.add_argument('--splits', required=True)
+        if name in ('baseline', 'score', 'features', 'compare'): p.add_argument('--splits', required=True)
+        if name == 'compare':
+            p.add_argument('--seed', type=int, required=True)
+            p.add_argument('--backends', nargs='+')
         if name == 'features': p.add_argument('--mode', choices=('dev', 'oof'), required=True)
         if name == 'score': p.add_argument('--predictions', required=True)
         if name == 'split': p.add_argument('--seed', type=int, required=True)
@@ -27,7 +30,9 @@ def main():
         else:
             manifest = read_json(args.splits)
             splits.verify(data, manifest)
-            if args.command == 'features':
+            if args.command == 'compare':
+                comparison.run(data, manifest, args.out, args.seed, args.backends)
+            elif args.command == 'features':
                 feature_runner.generate(data, manifest, args.mode, args.out)
             elif args.command == 'score':
                 write_json(args.out, metrics.evaluate(data, manifest, read_json(args.predictions)))

@@ -24,6 +24,8 @@ def normalize(text):
 
 
 def placeholder(text):
+    text = re.sub(r'(?<![\d-])(?:\+?\d{1,3}[- ]?)?0\d{1,4}[- ]\d{1,4}[- ]\d{3,4}(?![\d-])', '<PHONE>', text)
+    text = re.sub(r'(?i)(注文|受付|番号|id|no\.?)([\s:：#-]*)([a-z0-9-]*\d[a-z0-9-]*)', r'\1\2<ID>', text)
     text = re.sub(r'\d{1,4}[/年-]\d{1,2}(?:[/月-]\d{1,2}日?)?|\d{1,2}月\d{1,2}日', '<DATE>', text)
     text = re.sub(r'\d{1,2}[:時]\d{1,2}(?:分)?', '<TIME>', text)
     text = re.sub(r'\d[\d,]*(?=円|万円)', '<AMOUNT>', text)
@@ -52,13 +54,23 @@ def structural(text):
 
 def extract(record):
     text = record['text']; subject = normalize(record['subject']); units = make_units(record['mail_id'], text)
-    structures = [structural(text[u['start']:u['end']]) for u in units]
+    lines = []
+    for u in units:
+        start = u['start']
+        if text[start] in '\r\n':
+            lines.append('')
+        else:
+            left = max(text.rfind('\n', 0, start), text.rfind('\r', 0, start)) + 1
+            end = re.search(r'[\r\n]', text[start:])
+            right = start + end.start() if end else len(text)
+            lines.append(text[left:right])
+    structures = [structural(line) for line in lines]
     rows = []
     for i, unit in enumerate(units):
         raw = text[unit['start']:unit['end']]; norm = normalize(raw); length = len(raw)
         counts = Counter(shape(c) for c in raw)
         nonspace = sum(not c.isspace() for c in raw)
-        dense = {'raw_length': length, 'non_whitespace': nonspace, 'position_start': unit['start']/len(text), 'position_end': (len(text)-unit['end'])/len(text), 'ascii_ratio': sum(c.isascii() for c in raw)/length, 'japanese_ratio': sum(counts[x] for x in 'HKJ')/length, 'digit_ratio': counts['D']/length, 'symbol_ratio': sum(unicodedata.category(c).startswith(('P','S')) for c in raw)/length, 'line_length': len(text[text.rfind('\n', 0, unit['start'])+1:text.find('\n', unit['end']) if text.find('\n', unit['end']) >= 0 else len(text)]), 'leading_whitespace': int(bool(raw and raw[0].isspace())), 'trailing_whitespace': int(bool(raw and raw[-1].isspace())), 'preceding_newline': int(unit['start'] > 0 and text[unit['start']-1] in '\r\n'), 'following_newline': int(unit['end'] < len(text) and text[unit['end']] in '\r\n'), 'previous_blank_line': int(bool(re.search(r'(?:\r?\n)[ \t]*(?:\r?\n)$', text[:unit['start']]))), 'next_blank_line': int(bool(re.match(r'[ \t]*(?:\r?\n)[ \t]*(?:\r?\n)', text[unit['end']:])))}
+        dense = {'raw_length': length, 'non_whitespace': nonspace, 'position_start': unit['start']/len(text), 'position_end': (len(text)-unit['end'])/len(text), 'ascii_ratio': sum(c.isascii() for c in raw)/length, 'japanese_ratio': sum(counts[x] for x in 'HKJ')/length, 'digit_ratio': counts['D']/length, 'symbol_ratio': sum(unicodedata.category(c).startswith(('P','S')) for c in raw)/length, 'line_length': len(lines[i]), 'leading_whitespace': int(bool(raw and raw[0].isspace())), 'trailing_whitespace': int(bool(raw and raw[-1].isspace())), 'preceding_newline': int(unit['start'] > 0 and text[unit['start']-1] in '\r\n'), 'following_newline': int(unit['end'] < len(text) and text[unit['end']] in '\r\n'), 'previous_blank_line': int(bool(re.search(r'(?:\r?\n)[ \t]*(?:\r?\n)$', text[:unit['start']]))), 'next_blank_line': int(bool(re.match(r'[ \t]*(?:\r?\n)[ \t]*(?:\r?\n)', text[unit['end']:])))}
         dense.update(structures[i]); dense.update({'japanese_'+name: int(bool(re.search(pattern, norm, re.I))) for name, pattern in PATTERNS.items()})
         a, b = set(norm), set(subject); dense['subject_char_jaccard'] = len(a & b)/len(a | b) if a | b else 0.0
         for delta in (-2, -1, 1, 2):

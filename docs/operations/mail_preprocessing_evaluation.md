@@ -45,3 +45,9 @@ python -m eval.mail_preprocess features --dataset stage2.json --splits splits.js
 DEV は train で fit し train と dev を変換する。OOF は各 fold の train で別々に fit し、その validation のみを変換する。各出力ディレクトリの manifest.json に fit と transform の mail_id、データセット・分割・schema・統計 fingerprint、設定を記録する。dev/ または fold-0/〜fold-2/ には features.json（unit offset、dense、categorical、frequency、namespace ごとの疎な [語彙 index, TF-IDF]）、targets.json、schema.json、statistics.json、manifest.json がある。語彙はメール単位の文書頻度降順、同順位は文字列順で、既定は min_df=2、各 namespace の max_features=200000。IDF は log((1+学習メール数)/(1+メール文書頻度))+1、TF は単位内出現回数。送信者未知または未学習は sender_document=null。文字列特徴は NFKC、casefold、空白正規化後に算出し、生数字と型付き placeholder の n-gram を別々に保存する。規則は分類ラベルを強制しない。
 
 OOF の fold ごとに語彙空間が異なるため疎な特徴量を直接結合しない。後続学習器は fold ごとに学習し、共通クラス順序の予測確率を OOF として集約する。calibration/test は今回使用しない。特徴量 artifact は原文由来の語彙・頻度を含み得るため、実データの artifact を公開可能と扱わない。
+
+## Stage 3 作業中の学習評価
+
+物理行単位の引用深度・行長、および電話番号 placeholder の修正を反映した特徴量 schema は version 2 とする。version 1 の schema をこの実装の transform に渡すことはできない。学習用ターゲットには非空白文字数と CRITICAL 文字数を含む。
+
+`compare --dataset PATH --splits PATH --out DIR --seed 42` は実験的な Nested OOF を実行し、学習行の頻度は所属 component を除いて算出する。基底文字 LR と数値特徴量を用いる adapter は未利用依存を利用可能として扱わない。この段階では Ruri 経路、全 backend に関する実動作と完全な比較契約は未完成であり、採用モデルやリリース可否の判定に用いない。

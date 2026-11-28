@@ -114,3 +114,23 @@ def test_cli_and_artifact(tmp_path):
                 assert actual == units.make_units(mid, by_id[mid]['text'])
             assert len(read_json(out / part / 'targets.json')) == len(rows)
     assert run('features', '--dataset', FIXTURE, '--splits', manifest, '--mode', 'bad', '--out', tmp_path / 'bad').returncode != 0
+
+
+def test_physical_lines_and_typed_phone():
+    r = {'mail_id': 'x', 'subject': '', 'text': '> 引用です。続きです。\r\nabc\nxyz\r\n\r\n終'}
+    rows = features.extract(r)
+    assert [r['dense']['quote_depth'] for r in rows[:2]] == [1, 1]
+    abc = next(x for x in rows if r['text'][x['unit']['start']:x['unit']['end']] == 'abc\n')
+    xyz = next(x for x in rows if r['text'][x['unit']['start']:x['unit']['end']] == 'xyz\r\n')
+    assert abc['dense']['line_length'] == xyz['dense']['line_length'] == 3
+    blank = [x for x in rows if r['text'][x['unit']['start']:x['unit']['end']] == '\r\n']
+    assert blank and all(x['dense']['line_length'] == 0 for x in blank)
+    assert features.placeholder('03-1234-5678') == '<PHONE>'
+    assert '<DATE>' in features.placeholder('2026/12/05')
+    assert '<TIME>' in features.placeholder('12:30')
+    assert '<AMOUNT>' in features.placeholder('100円')
+    assert '<ID>' in features.placeholder('注文番号: A123')
+    model = frequency.fit([{'mail_id': 'x', 'text': 'a', 'subject': '', 'sender_group_id': None}])
+    assert model['schema']['version'] == 2
+    model['schema']['version'] = 1
+    with pytest.raises(ContractError): frequency.transform({'mail_id': 'x', 'text': 'a', 'subject': '', 'sender_group_id': None}, model)

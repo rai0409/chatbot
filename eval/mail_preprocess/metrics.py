@@ -5,11 +5,15 @@ from . import splits
 
 def validate_predictions(data, manifest, predictions):
     splits.verify(data, manifest)
+    return _validate_predictions(data, manifest, predictions, manifest['partitions']['dev']['mail_ids'])
+
+
+def _validate_predictions(data, manifest, predictions, expected_ids):
     canonical(predictions)
     if not isinstance(predictions, dict) or predictions.get('dataset_sha256') != manifest['dataset_sha256'] or predictions.get('manifest_sha256') != manifest['manifest_sha256'] or not isinstance(predictions.get('records'), list):
         raise ContractError('prediction fingerprint or format mismatch')
     by_id = {r['mail_id']: r for r in data['records']}
-    expected = set(manifest['partitions']['dev']['mail_ids'])
+    expected = set(expected_ids)
     result = {}
     for p in predictions['records']:
         if not isinstance(p, dict) or not isinstance(p.get('mail_id'), str) or p['mail_id'] not in expected or p['mail_id'] in result or 'spans' not in p:
@@ -25,6 +29,22 @@ def validate_predictions(data, manifest, predictions):
 
 def evaluate(data, manifest, predictions):
     preds = validate_predictions(data, manifest, predictions)
+    return _evaluate(data, manifest, preds, 'dev')
+
+
+def evaluate_oof(data, manifest, predictions):
+    splits.verify(data, manifest)
+    if not isinstance(predictions, dict) or not isinstance(predictions.get('records'), list):
+        raise ContractError('invalid OOF predictions')
+    fold_by_id = {mid: fold['fold'] for fold in manifest['oof'] for mid in fold['validation_mail_ids']}
+    for record in predictions['records']:
+        if not isinstance(record, dict) or record.get('mail_id') not in fold_by_id or type(record.get('fold')) is not int or record['fold'] != fold_by_id[record['mail_id']]:
+            raise ContractError('invalid OOF provenance')
+    preds = _validate_predictions(data, manifest, predictions, manifest['partitions']['train']['mail_ids'])
+    return _evaluate(data, manifest, preds, 'oof')
+
+
+def _evaluate(data, manifest, preds, partition):
     by_id = {r['mail_id']: r for r in data['records']}
     component = {mid: cid for cid, ids in manifest['components'].items() for mid in ids}
     per_mail = {}
@@ -74,4 +94,4 @@ def evaluate(data, manifest, predictions):
         totals.update(counts)
         by_component.setdefault(component[mid], Counter()).update(counts)
         per_mail[mid] = finish(counts.copy())
-    return {'dataset_sha256': manifest['dataset_sha256'], 'manifest_sha256': manifest['manifest_sha256'], 'partition': 'dev', 'overall': finish(totals), 'by_mail': per_mail, 'by_component': {k: finish(v) for k, v in by_component.items()}, 'by_structure': {k: dict(v) for k, v in structures.items()}}
+    return {'dataset_sha256': manifest['dataset_sha256'], 'manifest_sha256': manifest['manifest_sha256'], 'partition': partition, 'overall': finish(totals), 'by_mail': per_mail, 'by_component': {k: finish(v) for k, v in by_component.items()}, 'by_structure': {k: dict(v) for k, v in structures.items()}}
