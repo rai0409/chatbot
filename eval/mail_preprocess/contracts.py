@@ -53,9 +53,10 @@ def read_json(path):
         raise ContractError('cannot read valid UTF-8 JSON') from exc
 
 def write_json(path, data):
+    canonical(data)
+    encoded = json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False) + '\n'
     with open(path, 'x', encoding='utf-8') as f:
-        json.dump(data, f, ensure_ascii=False, indent=2, sort_keys=True)
-        f.write('\n')
+        f.write(encoded)
 
 def integer(value):
     return type(value) is int

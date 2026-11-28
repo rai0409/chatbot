@@ -11,8 +11,12 @@ def predict(data, manifest, model):
     splits.verify(data, manifest)
     if not isinstance(model, str) or model not in MODELS:
         raise ContractError('unknown baseline model')
+    return _predict(data, manifest, model, manifest['partitions']['dev']['mail_ids'])
+
+
+def _predict(data, manifest, model, ids):
     records = []
-    selected = set(manifest['partitions']['dev']['mail_ids'])
+    selected = set(ids)
     for r in sorted(data['records'], key=lambda x: x['mail_id']):
         if r['mail_id'] not in selected: continue
         text = r['text']

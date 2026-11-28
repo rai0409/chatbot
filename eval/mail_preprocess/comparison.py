@@ -2,8 +2,16 @@
 import math
 import time
 from pathlib import Path
-from . import backends, baselines, frequency, metrics, nested_oof, splits, training
+from . import backends, baselines, embeddings, frequency, metrics, nested_oof, splits, training, units
 from .contracts import ContractError, fingerprint, write_json
+
+
+def report_params(value):
+    if isinstance(value, float) and not math.isfinite(value):
+        return {'type': 'float', 'value': 'NaN' if math.isnan(value) else ('Infinity' if value > 0 else '-Infinity')}
+    if isinstance(value, dict): return {k: report_params(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)): return [report_params(v) for v in value]
+    return value
 
 
 def action(p):
@@ -37,11 +45,11 @@ def _probability_metrics(labels, probs):
     return {'log_loss': sum(losses)/len(losses) if losses else None, 'brier': sum(briers)/len(briers) if briers else None, 'known_units': len(losses)}
 
 
-def _train_and_predict(data, manifest, train_ids, evaluation_ids, seed, enabled):
+def _train_and_predict(data, manifest, train_ids, evaluation_ids, seed, enabled, embedding_cache=None):
     import numpy as np
     by = {r['mail_id']: r for r in data['records']}; train_records = [by[x] for x in train_ids]; eval_records = [by[x] for x in evaluation_ids]
     component_for = {mid: cid for cid, ids in manifest['components'].items() for mid in ids}
-    plan = nested_oof.plan(manifest, train_ids, seed); oof = {}; inner_fits = []
+    plan = nested_oof.plan(manifest, train_ids, seed); oof = {}; inner_fits = []; embedding_oof = {}; convergence = {}; head_failures = {}
     for fold in plan:
         rs = [by[x] for x in fold['train_mail_ids']]; vs = [by[x] for x in fold['validation_mail_ids']]
         fm = frequency.fit(rs); tr, labels = training.rows_for(rs, fm); va, _ = training.rows_for(vs, fm)
@@ -50,6 +58,26 @@ def _train_and_predict(data, manifest, train_ids, evaluation_ids, seed, enabled)
             u = row['unit']; key = (u['mail_id'], u['unit_index'])
             if key in oof: raise ContractError('duplicate inner prediction')
             oof[key] = prob
+        if embedding_cache is not None:
+            for mode in ('UNIT', 'CONTEXT'):
+                vector_train = np.asarray([embedding_cache[mode][(r['unit']['mail_id'], r['unit']['unit_index'])] for r in tr])
+                vector_val = np.asarray([embedding_cache[mode][(r['unit']['mail_id'], r['unit']['unit_index'])] for r in va])
+                for kind in ('lr', 'mlp'):
+                    key = 'ruri_'+mode.lower()+'_'+kind
+                    if key in head_failures: continue
+                    try:
+                        head, warned = training.fit_embedding(vector_train, labels, kind, seed)
+                    except ContractError as exc:
+                        head_failures[key] = {'status': 'INSUFFICIENT_TRAINING_DATA', 'stage': 'inner_fit', 'exception_type': type(exc).__name__}
+                        continue
+                    except (ValueError, RuntimeError, OSError) as exc:
+                        head_failures[key] = {'status': 'FAILED', 'stage': 'inner_fit', 'exception_type': type(exc).__name__}
+                        continue
+                    convergence[key] = convergence.get(key, False) or warned
+                    for row, prob in zip(va, training.probabilities(head, vector_val)):
+                        k = (row['unit']['mail_id'], row['unit']['unit_index'])
+                        if k in embedding_oof.setdefault(key, {}): raise ContractError('duplicate embedding OOF')
+                        embedding_oof[key][k] = prob
         inner_fits.append({'fold': fold['fold'], 'fit_mail_ids': fold['train_mail_ids'], 'validation_mail_ids': fold['validation_mail_ids'], 'statistics_sha256': fm['statistics_sha256'], 'schema_sha256': fm['schema_sha256']})
     model = frequency.fit(train_records); train_rows, labels = training.rows_for(train_records, model); eval_rows, eval_labels = training.rows_for(eval_records, model)
     if set(oof) != {(r['unit']['mail_id'], r['unit']['unit_index']) for r in train_rows}: raise ContractError('incomplete inner predictions')
@@ -58,22 +86,61 @@ def _train_and_predict(data, manifest, train_ids, evaluation_ids, seed, enabled)
     leaveout = training.exclude_component_frequency(train_records, component_for)
     for row in train_rows:
         u = row['unit']; row['frequency'] = leaveout[u['mail_id']][u['unit_index']]
-    num, names = training.numeric(train_rows, model['schema']); eval_num, _ = training.numeric(eval_rows, model['schema']); indices = training.supervised(labels)
+    indices = training.supervised(labels)
     y = [int(labels[i]['retention_target'] == 'EXCLUDE') for i in indices]
     if set(y) != {0, 1}: raise ContractError('training requires KEEP and EXCLUDE')
-    outputs = {'char_lr': lr_probs}; meta = {'char_lr': {'estimator': type(lr).__module__+'.'+type(lr).__name__, 'params': lr.get_params(), 'train_seconds': lr_train, 'inference_seconds': lr_infer, 'feature_dimensions': eval_sparse.shape[1], 'units': len(eval_rows), 'library_version': backends.available('hgb')}}
+    outputs = {'char_lr': lr_probs}; meta = {'char_lr': {'estimator': type(lr).__module__+'.'+type(lr).__name__, 'params': report_params(lr.get_params()), 'train_seconds': lr_train, 'inference_seconds': lr_infer, 'feature_dimensions': eval_sparse.shape[1], 'units': len(eval_rows), 'library_version': backends.available('hgb')}}
+    if embedding_cache is not None:
+        for mode in ('UNIT', 'CONTEXT'):
+            vector_train = np.asarray([embedding_cache[mode][(r['unit']['mail_id'], r['unit']['unit_index'])] for r in train_rows])
+            vector_eval = np.asarray([embedding_cache[mode][(r['unit']['mail_id'], r['unit']['unit_index'])] for r in eval_rows])
+            for kind in ('lr', 'mlp'):
+                key = 'ruri_'+mode.lower()+'_'+kind
+                if key in head_failures:
+                    meta[key] = head_failures[key]
+                    continue
+                if set(embedding_oof[key]) != set(oof): raise ContractError('incomplete embedding OOF')
+                try:
+                    started = time.perf_counter(); head, warned = training.fit_embedding(vector_train, labels, kind, seed); train_time = time.perf_counter()-started
+                except ContractError as exc:
+                    head_failures[key] = {'status': 'INSUFFICIENT_TRAINING_DATA', 'stage': 'outer_fit', 'exception_type': type(exc).__name__}
+                    meta[key] = head_failures[key]
+                    continue
+                except (ValueError, RuntimeError, OSError) as exc:
+                    head_failures[key] = {'status': 'FAILED', 'stage': 'outer_fit', 'exception_type': type(exc).__name__}
+                    meta[key] = head_failures[key]
+                    continue
+                started = time.perf_counter(); outputs[key] = training.probabilities(head, vector_eval); infer_time = time.perf_counter()-started
+                meta[key] = {'estimator': type(head).__module__+'.'+type(head).__name__, 'params': report_params(head.get_params()), 'convergence_warning': convergence[key] or warned, 'train_seconds': train_time, 'inference_seconds': infer_time, 'feature_dimensions': 512, 'units': len(eval_rows), 'training_units': len(indices)}
     for name in enabled:
-        for use_lr in (False, True):
-            key = name + ('_stacked' if use_lr else '_numeric'); classifier = backends.make(name, seed)
-            x = [v + (oof[(row['unit']['mail_id'],row['unit']['unit_index'])] if use_lr else []) for row, v in zip(train_rows, num)]
-            xx = [v + (p if use_lr else []) for v, p in zip(eval_num, lr_probs)]
-            started = time.perf_counter(); classifier.fit(np.asarray([x[i] for i in indices]), np.asarray(y)); train_time = time.perf_counter()-started
-            started = time.perf_counter(); outputs[key] = training.probabilities(classifier, np.asarray(xx)); infer_time = time.perf_counter()-started
-            meta[key] = {'library_version': backends.available(name), 'estimator': type(classifier).__module__+'.'+type(classifier).__name__, 'params': classifier.get_params(), 'train_seconds': train_time, 'inference_seconds': infer_time, 'feature_dimensions': len(names) + (2 if use_lr else 0)}
+        configs = [('numeric', True, False, False), ('numeric_no_frequency', False, False, False), ('stacked', True, True, False)]
+        if embedding_cache is not None: configs += [('ruri_stacked', True, False, True), ('combined_stacked', True, True, True)]
+        for suffix, use_frequency, use_lr, use_ruri in configs:
+            key = name + '_' + suffix
+            if use_ruri and 'ruri_context_lr' in head_failures:
+                meta[key] = dict(head_failures['ruri_context_lr'], stage='dependency')
+                continue
+            base, colnames = training.numeric(train_rows, model['schema'], use_frequency); base_eval, _ = training.numeric(eval_rows, model['schema'], use_frequency)
+            x = [v + (oof[(row['unit']['mail_id'],row['unit']['unit_index'])] if use_lr else []) + (embedding_oof['ruri_context_lr'][(row['unit']['mail_id'],row['unit']['unit_index'])] if use_ruri else []) for row, v in zip(train_rows, base)]
+            xx = [v + (p if use_lr else []) + (q if use_ruri else []) for v, p, q in zip(base_eval, lr_probs, outputs.get('ruri_context_lr', lr_probs))]
+            try:
+                classifier = backends.make(name, seed)
+                started = time.perf_counter(); classifier.fit(np.asarray([x[i] for i in indices]), np.asarray(y)); train_time = time.perf_counter()-started
+            except (ValueError, RuntimeError, OSError, ImportError) as exc:
+                meta[key] = {'status': 'FAILED', 'stage': 'fit', 'exception_type': type(exc).__name__}
+                continue
+            try:
+                started = time.perf_counter(); outputs[key] = training.probabilities(classifier, np.asarray(xx)); infer_time = time.perf_counter()-started
+            except ContractError:
+                raise
+            except (ValueError, RuntimeError, OSError) as exc:
+                meta[key] = {'status': 'FAILED', 'stage': 'predict', 'exception_type': type(exc).__name__}
+                continue
+            meta[key] = {'library_version': backends.available(name), 'estimator': type(classifier).__module__+'.'+type(classifier).__name__, 'params': report_params(classifier.get_params()), 'train_seconds': train_time, 'inference_seconds': infer_time, 'feature_dimensions': len(colnames) + (2 if use_lr else 0) + (2 if use_ruri else 0), 'feature_columns': colnames + (['char_p_keep','char_p_exclude'] if use_lr else []) + (['ruri_p_keep','ruri_p_exclude'] if use_ruri else []), 'training_units': len(indices), 'units': len(eval_rows)}
     return {'outputs': outputs, 'rows': eval_rows, 'labels': eval_labels, 'inner_fits': inner_fits, 'schema': model['schema'], 'statistics_sha256': model['statistics_sha256'], 'offsets': offsets, 'models': meta}
 
 
-def run(data, manifest, out, seed=42, selected=None):
+def run(data, manifest, out, seed=42, selected=None, ruri_model=None, ruri_device='cpu'):
     splits.verify(data, manifest)
     if type(seed) is not int: raise ContractError('invalid seed')
     names = list(backends.NAMES if selected is None else selected)
@@ -81,18 +148,67 @@ def run(data, manifest, out, seed=42, selected=None):
     enabled = [n for n in names if backends.available(n) is not None]
     unavailable = {n: 'DEPENDENCY_UNAVAILABLE' for n in names if n not in enabled}
     root = Path(out); root.mkdir(exist_ok=False)
+    train_sets = [fold['train_mail_ids'] for fold in manifest['oof']] + [manifest['partitions']['train']['mail_ids']]
+    insufficient = False
+    try:
+        for ids in train_sets:
+            for inner in nested_oof.plan(manifest, ids, seed):
+                known = {label['retention_target'] for r in data['records'] if r['mail_id'] in inner['train_mail_ids'] for label in units.targets(r, units.make_units(r['mail_id'], r['text']))}
+                if not {'KEEP', 'EXCLUDE'} <= known: insufficient = True
+    except ContractError as exc:
+        if str(exc) != 'insufficient inner components': raise
+        insufficient = True
+    if insufficient:
+        report = {'dataset_sha256': fingerprint(data), 'manifest_sha256': manifest['manifest_sha256'], 'seed': seed, 'device': 'cpu', 'ruri': 'INSUFFICIENT_TRAINING_DATA' if ruri_model else 'NOT_REQUESTED', 'unavailable': unavailable, 'overall_status': 'INSUFFICIENT_TRAINING_DATA', 'models': {'char_lr': {'status': 'INSUFFICIENT_TRAINING_DATA', 'stage': 'inner_fit'}}}
+        for backend in names:
+            status = 'DEPENDENCY_UNAVAILABLE' if backend in unavailable else 'INSUFFICIENT_TRAINING_DATA'
+            for suffix in ('numeric', 'numeric_no_frequency', 'stacked', 'ruri_stacked', 'combined_stacked'):
+                report['models'][backend+'_'+suffix] = {'status': status, 'stage': 'inner_fit'}
+        for mode in ('unit', 'context'):
+            for kind in ('lr', 'mlp'): report['models']['ruri_'+mode+'_'+kind] = {'status': report['ruri'], 'stage': 'inner_fit'}
+        fold_map = {mid: f['fold'] for f in manifest['oof'] for mid in f['validation_mail_ids']}
+        for name in ('KEEP_ALL', 'CONSERVATIVE_SEPARATOR'):
+            pred = baselines._predict(data, manifest, name, manifest['partitions']['train']['mail_ids'])
+            for item in pred['records']: item['fold'] = fold_map[item['mail_id']]
+            dev_baseline = baselines.predict(data, manifest, name)
+            report['models'][name] = {'status': 'PASS', 'oof': metrics.evaluate_oof(data, manifest, pred), 'dev': metrics.evaluate(data, manifest, dev_baseline)}
+            write_json(root / (name.lower()+'-oof.json'), pred)
+            write_json(root / (name.lower()+'-dev.json'), dev_baseline)
+        write_json(root / 'nested-plan.json', [])
+        write_json(root / 'comparison-report.json', report)
+        return report
+    embedding_cache = None; ruri_status = 'NOT_REQUESTED'; ruri_error = {}
+    if ruri_model is not None:
+        if not Path(ruri_model).is_dir():
+            ruri_status = 'MODEL_UNAVAILABLE'; ruri_error = {'stage': 'load', 'exception_type': 'FileNotFoundError'}
+        else:
+            try:
+                extractor = embeddings.LocalRuri(ruri_model, ruri_device)
+            except (ImportError, OSError, RuntimeError) as exc:
+                ruri_status = 'DEPENDENCY_UNAVAILABLE' if isinstance(exc, ImportError) else 'MODEL_UNAVAILABLE' if isinstance(exc, OSError) else 'FAILED'
+                ruri_error = {'stage': 'load', 'exception_type': type(exc).__name__}
+            else:
+                selected_ids = set(manifest['partitions']['train']['mail_ids'] + manifest['partitions']['dev']['mail_ids'])
+                try:
+                    embedding_cache = extractor.encode([r for r in data['records'] if r['mail_id'] in selected_ids]); ruri_status = 'PASS'
+                except ContractError:
+                    raise
+                except (OSError, RuntimeError, ValueError) as exc:
+                    ruri_status = 'FAILED'; ruri_error = {'stage': 'encode', 'exception_type': type(exc).__name__}
     history = []; oof = {}; all_labels = {}; all_probs = {}; oof_units = {}
     for fold in manifest['oof']:
-        result = _train_and_predict(data, manifest, fold['train_mail_ids'], fold['validation_mail_ids'], seed, enabled)
+        result = _train_and_predict(data, manifest, fold['train_mail_ids'], fold['validation_mail_ids'], seed, enabled, embedding_cache)
         history.append({'outer_fold': fold['fold'], 'fit_mail_ids': fold['train_mail_ids'], 'validation_mail_ids': fold['validation_mail_ids'], 'inner_fits': result['inner_fits'], 'schema_sha256': fingerprint(result['schema']), 'statistics_sha256': result['statistics_sha256'], 'offsets': result['offsets'], 'models': result['models']})
         for name, probs in result['outputs'].items():
             outrows = predictions(result['rows'], probs, manifest, fold['fold'], fold['validation_mail_ids'])
             if set(outrows) & set(oof.get(name, {})): raise ContractError('duplicate OOF predictions')
             oof.setdefault(name, {}).update(outrows); all_labels.setdefault(name, []).extend(result['labels']); all_probs.setdefault(name, []).extend(probs); oof_units.setdefault(name, []).extend([{'mail_id': row['unit']['mail_id'], 'unit_index': row['unit']['unit_index'], 'fold': fold['fold'], 'p_keep': pair[0], 'p_exclude': pair[1]} for row, pair in zip(result['rows'], probs)])
-    train_ids = manifest['partitions']['train']['mail_ids']; dev_ids = manifest['partitions']['dev']['mail_ids']; dev = _train_and_predict(data, manifest, train_ids, dev_ids, seed, enabled)
+    train_ids = manifest['partitions']['train']['mail_ids']; dev_ids = manifest['partitions']['dev']['mail_ids']; dev = _train_and_predict(data, manifest, train_ids, dev_ids, seed, enabled, embedding_cache)
     history.append({'outer_fold': None, 'fit_mail_ids': train_ids, 'validation_mail_ids': dev_ids, 'inner_fits': dev['inner_fits'], 'schema_sha256': fingerprint(dev['schema']), 'statistics_sha256': dev['statistics_sha256'], 'offsets': dev['offsets'], 'models': dev['models']})
-    report = {'dataset_sha256': fingerprint(data), 'manifest_sha256': manifest['manifest_sha256'], 'seed': seed, 'device': 'cpu', 'ruri': 'NOT_IMPLEMENTED', 'unavailable': unavailable, 'models': {}}
+    report = {'dataset_sha256': fingerprint(data), 'manifest_sha256': manifest['manifest_sha256'], 'seed': seed, 'device': 'cpu', 'ruri': ruri_status, 'unavailable': unavailable, 'models': {}}
+    failed = {name: {'status': meta['status'], 'stage': meta['stage'], 'exception_type': meta['exception_type']} for entry in history for name, meta in entry['models'].items() if meta.get('status') in ('FAILED', 'INSUFFICIENT_TRAINING_DATA')}
     for name, probs in dev['outputs'].items():
+        if name in failed: continue
         oof_pred = {'dataset_sha256': fingerprint(data), 'manifest_sha256': manifest['manifest_sha256'], 'records': list(oof[name].values())}
         dev_pred = {'dataset_sha256': fingerprint(data), 'manifest_sha256': manifest['manifest_sha256'], 'records': list(predictions(dev['rows'], probs, manifest, expected_ids=dev_ids).values())}
         report['models'][name] = {'oof': metrics.evaluate_oof(data, manifest, oof_pred), 'dev': metrics.evaluate(data, manifest, dev_pred), 'oof_probability': _probability_metrics(all_labels[name], all_probs[name]), 'dev_probability': _probability_metrics(dev['labels'], probs)}
@@ -100,5 +216,31 @@ def run(data, manifest, out, seed=42, selected=None):
         write_json(root / (name+'-oof-probabilities.json'), oof_units[name])
         write_json(root / (name+'-dev-probabilities.json'), [{'mail_id': row['unit']['mail_id'], 'unit_index': row['unit']['unit_index'], 'p_keep': pair[0], 'p_exclude': pair[1]} for row, pair in zip(dev['rows'], probs)])
     for name in ('KEEP_ALL', 'CONSERVATIVE_SEPARATOR'):
-        report['models'][name] = {'dev': metrics.evaluate(data, manifest, baselines.predict(data, manifest, name))}
+        oof_baseline = baselines._predict(data, manifest, name, manifest['partitions']['train']['mail_ids'])
+        fold_map = {mid: f['fold'] for f in manifest['oof'] for mid in f['validation_mail_ids']}
+        for item in oof_baseline['records']: item['fold'] = fold_map[item['mail_id']]
+        dev_baseline = baselines.predict(data, manifest, name)
+        report['models'][name] = {'status': 'PASS', 'oof': metrics.evaluate_oof(data, manifest, oof_baseline), 'dev': metrics.evaluate(data, manifest, dev_baseline)}
+        write_json(root / (name.lower()+'-oof.json'), oof_baseline)
+        write_json(root / (name.lower()+'-dev.json'), dev_baseline)
+    for name in dev['outputs']:
+        if name not in failed: report['models'][name]['status'] = 'PASS'
+    report['models'].update(failed)
+    for name in set(backends.NAMES) - set(names): report['models'][name] = {'status': 'NOT_REQUESTED'}
+    for name in unavailable:
+        suffixes = ['numeric', 'numeric_no_frequency', 'stacked'] + (['ruri_stacked', 'combined_stacked'] if ruri_model is not None else [])
+        for suffix in suffixes: report['models'][name+'_'+suffix] = {'status': 'DEPENDENCY_UNAVAILABLE'}
+    if ruri_status != 'PASS':
+        for mode in ('unit', 'context'):
+            for kind in ('lr', 'mlp'): report['models']['ruri_'+mode+'_'+kind] = {'status': ruri_status, **ruri_error}
+        for name in enabled:
+            for suffix in ('ruri_stacked', 'combined_stacked'): report['models'][name+'_'+suffix] = {'status': ruri_status, **ruri_error}
+    ruri_failures = [x for name, x in failed.items() if name.startswith('ruri_')]
+    if ruri_failures: report['ruri'] = 'FAILED' if any(x['status'] == 'FAILED' for x in ruri_failures) else 'INSUFFICIENT_TRAINING_DATA'
+    report['overall_status'] = ('FAILED' if any(x['status'] == 'FAILED' for x in failed.values()) else 'INSUFFICIENT_TRAINING_DATA') if failed else 'DEPENDENCY_UNAVAILABLE' if unavailable else ruri_status if ruri_status in ('MODEL_UNAVAILABLE', 'DEPENDENCY_UNAVAILABLE', 'FAILED') else 'PASS'
+    if embedding_cache is not None:
+        import importlib.metadata
+        write_json(root / 'ruri-truncation.json', {'unit': embedding_cache['UNIT_truncation'], 'context': embedding_cache['CONTEXT_truncation']})
+        report['ruri_info'] = {'path': str(ruri_model), 'revision': Path(ruri_model).resolve().name, 'model': Path(ruri_model).parent.parent.name, 'device': ruri_device, 'dimensions': 512, 'max_tokens': 512, 'prefix': embeddings.PREFIX, 'pooling': 'mean', 'normalize_embeddings': True, 'sentence_transformers_version': importlib.metadata.version('sentence-transformers'), 'torch_version': importlib.metadata.version('torch'), 'unit_truncated': embedding_cache['UNIT_truncated'], 'context_truncated': embedding_cache['CONTEXT_truncated']}
     write_json(root / 'nested-plan.json', history); write_json(root / 'schema.json', dev['schema']); write_json(root / 'comparison-report.json', report)
+    return report

@@ -79,3 +79,20 @@ def exclude_component_frequency(records, component_for):
                 values.append({'document': stats['document_frequency'].get(val, 0), 'unit': stats['unit_frequency'].get(val, 0), 'sender_document': per_sender.get(val, 0) if per_sender is not None else None})
             result[r['mail_id']] = values
     return result
+
+
+def fit_embedding(vectors, labels, kind, seed=42):
+    import warnings
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.neural_network import MLPClassifier
+    from sklearn.exceptions import ConvergenceWarning
+    indices = supervised(labels)
+    y = [int(labels[i]['retention_target'] == 'EXCLUDE') for i in indices]
+    if set(y) != {0, 1}: raise ContractError('training requires KEEP and EXCLUDE')
+    if kind == 'lr': model = LogisticRegression(C=1.0, max_iter=1000, random_state=seed)
+    elif kind == 'mlp': model = MLPClassifier(hidden_layer_sizes=(64,), activation='relu', max_iter=300, early_stopping=False, random_state=seed)
+    else: raise ContractError('unknown embedding head')
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always', ConvergenceWarning)
+        model.fit(vectors[indices], y)
+    return model, any(issubclass(w.category, ConvergenceWarning) for w in caught)

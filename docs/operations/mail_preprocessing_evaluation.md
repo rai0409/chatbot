@@ -50,4 +50,4 @@ OOF の fold ごとに語彙空間が異なるため疎な特徴量を直接結�
 
 物理行単位の引用深度・行長、および電話番号 placeholder の修正を反映した特徴量 schema は version 2 とする。version 1 の schema をこの実装の transform に渡すことはできない。学習用ターゲットには非空白文字数と CRITICAL 文字数を含む。
 
-`compare --dataset PATH --splits PATH --out DIR --seed 42` は実験的な Nested OOF を実行し、学習行の頻度は所属 component を除いて算出する。基底文字 LR と数値特徴量を用いる adapter は未利用依存を利用可能として扱わない。この段階では Ruri 経路、全 backend に関する実動作と完全な比較契約は未完成であり、採用モデルやリリース可否の判定に用いない。
+`compare --dataset PATH --splits PATH --out DIR --seed 42 --backends hgb --ruri-model /local/snapshot --ruri-device cpu` は Nested OOF を実行する。Ruri 未指定は NOT_REQUESTED、指定時はローカルファイルのみ使用する。分類向け `トピック: `、モデル付属の平均 pooling と L2 正規化を利用し、入力は UNIT または対象・件名・前後最大２単位の CONTEXT、上限512 tokens。埋め込みは固定し、LR と MLP ヘッドは fold 内で個別に学習する。学習行の頻度は所属 component を除いて算出する。各 backend は数値特徴量の頻度あり・なし、文字 LR、Ruri CONTEXT LR、両方の OOF 確率を使う構成を比較する。`nested-plan.json` には fit と検証の範囲、列順序、学習器の設定を記録する。NaN の欠損 sentinel は型付き文字列表現で報告し、学習器の設定は変更しない。確率・指標の非有限値は拒否する。要求した backend が不足または失敗した場合も他の結果を保存し、終了コードは非0とする。合成データの結果をリリースやモデル採用の判定に用いない。

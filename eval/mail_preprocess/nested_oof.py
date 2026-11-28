@@ -4,7 +4,11 @@ from .contracts import ContractError
 
 
 def plan(manifest, train_ids, seed=42):
+    if type(seed) is not int or not isinstance(train_ids, list) or any(not isinstance(x, str) for x in train_ids):
+        raise ContractError('invalid inner fold input')
     selected = set(train_ids)
+    if len(selected) != len(train_ids): raise ContractError('duplicate training mail_id')
+    if not selected <= set(manifest['partitions']['train']['mail_ids']): raise ContractError('unknown or non-training mail_id')
     components = [(cid, ids) for cid, ids in manifest['components'].items() if set(ids) & selected]
     if any(not set(ids) <= selected for _, ids in components):
         raise ContractError('partial component in training set')

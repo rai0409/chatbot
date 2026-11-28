@@ -15,6 +15,8 @@ def main():
         if name == 'compare':
             p.add_argument('--seed', type=int, required=True)
             p.add_argument('--backends', nargs='+')
+            p.add_argument('--ruri-model')
+            p.add_argument('--ruri-device', choices=['cpu'], default='cpu')
         if name == 'features': p.add_argument('--mode', choices=('dev', 'oof'), required=True)
         if name == 'score': p.add_argument('--predictions', required=True)
         if name == 'split': p.add_argument('--seed', type=int, required=True)
@@ -31,7 +33,8 @@ def main():
             manifest = read_json(args.splits)
             splits.verify(data, manifest)
             if args.command == 'compare':
-                comparison.run(data, manifest, args.out, args.seed, args.backends)
+                report = comparison.run(data, manifest, args.out, args.seed, args.backends, args.ruri_model, args.ruri_device)
+                if report['overall_status'] != 'PASS': return 1
             elif args.command == 'features':
                 feature_runner.generate(data, manifest, args.mode, args.out)
             elif args.command == 'score':
