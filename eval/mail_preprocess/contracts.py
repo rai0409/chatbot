@@ -1,6 +1,7 @@
 """Shared labels and strict JSON helpers."""
 import hashlib
 import json
+import math
 
 STRUCTURES = set('CONTENT HEADER SIGNATURE LEGAL_FOOTER SOCIAL SEPARATOR OTHER'.split())
 RETENTIONS = {'KEEP', 'EXCLUDE', 'UNKNOWN'}
@@ -12,7 +13,25 @@ class ContractError(ValueError):
     pass
 
 def canonical(value):
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode('utf-8')
+    def check(item):
+        if item is None or type(item) in (bool, int, str):
+            return
+        if type(item) is float and math.isfinite(item):
+            return
+        if type(item) is list:
+            for element in item:
+                check(element)
+            return
+        if type(item) is dict and all(type(key) is str for key in item):
+            for element in item.values():
+                check(element)
+            return
+        raise ContractError('invalid JSON value')
+    check(value)
+    try:
+        return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False).encode('utf-8')
+    except UnicodeError as exc:
+        raise ContractError('invalid Unicode') from exc
 
 def fingerprint(value):
     return hashlib.sha256(canonical(value)).hexdigest()
@@ -27,7 +46,9 @@ def read_json(path):
         return result
     try:
         with open(path, encoding='utf-8') as f:
-            return json.load(f, object_pairs_hook=pairs, parse_constant=lambda _: (_ for _ in ()).throw(ContractError('invalid JSON constant')))
+            value = json.load(f, object_pairs_hook=pairs, parse_constant=lambda _: (_ for _ in ()).throw(ContractError('invalid JSON constant')))
+            canonical(value)
+            return value
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ContractError('cannot read valid UTF-8 JSON') from exc
 

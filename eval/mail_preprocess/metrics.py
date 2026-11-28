@@ -1,8 +1,11 @@
 """Character-level evaluation over intersections of raw spans."""
 from collections import Counter
-from .contracts import ACTIONS, ContractError, covering
+from .contracts import ACTIONS, ContractError, canonical, covering
+from . import splits
 
 def validate_predictions(data, manifest, predictions):
+    splits.verify(data, manifest)
+    canonical(predictions)
     if not isinstance(predictions, dict) or predictions.get('dataset_sha256') != manifest['dataset_sha256'] or predictions.get('manifest_sha256') != manifest['manifest_sha256'] or not isinstance(predictions.get('records'), list):
         raise ContractError('prediction fingerprint or format mismatch')
     by_id = {r['mail_id']: r for r in data['records']}

@@ -30,3 +30,5 @@ python -m eval.mail_preprocess score --dataset synthetic.json --splits splits.js
 ```
 
 既存出力は上書きしない。分割はデータセットと manifest の fingerprint を検証し、dev 全件以外の予測を拒否する。次工程では文字 n-gram＋LR と Ruri＋分類ヘッドを特徴量供給モデル、LightGBM・CatBoost・XGBoost・HGB を統合分類器として比較する。CRF・BiGRU・Transformer は独立した追加効果を比較する。
+
+公開 Python API もデータセットと manifest を検証し、保存 fingerprint と再生成した正規 manifest の両方に一致する場合だけ dev を評価する。未知の基準モデル、非有限数、UTF-8 にできない Unicode を拒否する。付属の合成 fixture は署名の KEEP / EXCLUDE、判断保留、重要本文と装飾行を含む。装飾行に見える重要本文もあり、基準モデルが誤除外し得ることを検証する。

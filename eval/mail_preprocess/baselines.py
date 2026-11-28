@@ -1,9 +1,16 @@
 """Deterministic baselines independent of annotations."""
 import re
+from . import splits
+from .contracts import ContractError
+
+MODELS = frozenset({'KEEP_ALL', 'CONSERVATIVE_SEPARATOR'})
 
 SEPARATOR = re.compile(r'^[ \t]*([-=_*])\1{2,}[ \t]*(?:\r?\n|\r)?$')
 
 def predict(data, manifest, model):
+    splits.verify(data, manifest)
+    if not isinstance(model, str) or model not in MODELS:
+        raise ContractError('unknown baseline model')
     records = []
     selected = set(manifest['partitions']['dev']['mail_ids'])
     for r in sorted(data['records'], key=lambda x: x['mail_id']):

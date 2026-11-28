@@ -2,7 +2,8 @@
 import hashlib
 import unicodedata
 from collections import Counter
-from .contracts import ContractError, fingerprint, integer
+from .contracts import ContractError, canonical, fingerprint, integer
+from . import dataset
 
 PARTS = ('train', 'dev', 'calibration', 'test')
 
@@ -32,6 +33,7 @@ def components(records):
     return {fingerprint(ids): ids for ids in groups.values()}
 
 def make(data, seed):
+    dataset.validate(data)
     if not integer(seed):
         raise ContractError('seed must be integer')
     groups = components(data['records'])
@@ -74,7 +76,13 @@ def make(data, seed):
     return result
 
 def verify(data, manifest):
-    if not isinstance(manifest, dict) or not integer(manifest.get('seed')):
+    dataset.validate(data)
+    if (not isinstance(manifest, dict) or not integer(manifest.get('schema_version'))
+            or manifest['schema_version'] != 1 or not integer(manifest.get('seed'))
+            or not isinstance(manifest.get('manifest_sha256'), str)):
         raise ContractError('invalid manifest')
-    if manifest != make(data, manifest['seed']):
+    body = {key: value for key, value in manifest.items() if key != 'manifest_sha256'}
+    if fingerprint(body) != manifest['manifest_sha256']:
+        raise ContractError('manifest fingerprint mismatch')
+    if canonical(manifest) != canonical(make(data, manifest['seed'])):
         raise ContractError('manifest or dataset fingerprint mismatch')
