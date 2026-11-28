@@ -1,18 +1,25 @@
 """CPU model adapters with explicit class and dependency contracts."""
 import importlib
+import sys
 from .contracts import ContractError
 
 NAMES = ('lightgbm', 'catboost', 'xgboost', 'hgb')
 
 
-def available(name):
+def probe(name):
     if name not in NAMES:
         raise ContractError('unknown backend')
     module = {'lightgbm': 'lightgbm', 'catboost': 'catboost', 'xgboost': 'xgboost', 'hgb': 'sklearn'}[name]
     try:
-        return importlib.import_module(module).__version__
-    except ImportError:
-        return None
+        return {'status': 'PASS', 'version': importlib.import_module(module).__version__}
+    except ModuleNotFoundError as exc:
+        return {'status': 'DEPENDENCY_UNAVAILABLE' if exc.name == module else 'FAILED', 'stage': 'import', 'exception_type': type(exc).__name__}
+    except (ImportError, OSError) as exc:
+        return {'status': 'FAILED', 'stage': 'import', 'exception_type': type(exc).__name__}
+
+
+def available(name):
+    return probe(name).get('version')
 
 
 def make(name, seed=42):
@@ -34,16 +41,9 @@ def make(name, seed=42):
 
 
 def exceptions(name):
-    """Backend-specific exceptions plus ordinary estimator failures."""
+    """Known exceptions without importing a failed backend in an exception handler."""
+    if name not in NAMES: raise ContractError('unknown backend')
     common = (ValueError, RuntimeError, OSError, ImportError)
-    if name == 'catboost':
-        from catboost import CatBoostError
-        return common + (CatBoostError,)
-    if name == 'lightgbm':
-        from lightgbm.basic import LightGBMError
-        return common + (LightGBMError,)
-    if name == 'xgboost':
-        from xgboost.core import XGBoostError
-        return common + (XGBoostError,)
-    if name == 'hgb': return common
-    raise ContractError('unknown backend')
+    module, attribute = {'catboost': ('catboost', 'CatBoostError'), 'lightgbm': ('lightgbm.basic', 'LightGBMError'), 'xgboost': ('xgboost.core', 'XGBoostError'), 'hgb': (None, None)}[name]
+    cls = getattr(sys.modules.get(module), attribute, None) if module else None
+    return common + ((cls,) if isinstance(cls, type) and issubclass(cls, Exception) else ())

@@ -65,7 +65,7 @@ class LocalRuri:
         self.tokenizer = self.model.tokenizer; self.path = str(Path(path).resolve()); self.cache = {}
 
     def metadata(self):
-        return {'identity': self.identity, 'sentence_transformers_version': importlib.metadata.version('sentence-transformers'), 'torch_version': importlib.metadata.version('torch'), 'local_files_only': True}
+        return {'identity': self.identity, 'sentence_transformers_version': importlib.metadata.version('sentence-transformers'), 'torch_version': importlib.metadata.version('torch'), 'local_files_only': True, 'actual_dimensions': self.model.get_sentence_embedding_dimension(), 'actual_max_tokens': self.model.max_seq_length, 'actual_device': str(self.model.device), 'actual_pooling': self.identity['pooling']}
 
     def prepare(self, part, mode):
         if mode not in ('UNIT', 'CONTEXT'): raise ContractError('unknown Ruri input mode')

@@ -12,7 +12,7 @@ UTF-8 JSON の schema_version は 1。dataset_id、dataset_kind、annotation_pol
 
 送信者、スレッド、duplicate group、および NFKC と空白正規化後の本文 SHA-256 で連結成分を作る。近似重複は duplicate_group_id で指定し、自動検出は提供しない。null は結合せず、不明件数と送信者分離の限界を manifest に記録する。６成分未満は拒否する。最初に train ３、dev・calibration・test 各１を確保し、残りを 60:20:10:10 の最大剰余法で割り当てる。manifest の割合は目標と実績を別々に記載する。
 
-train は学習、dev はモデル・特徴選定、calibration は校正と閾値決定、test は最終独立評価に使う。今回の CLI は dev のみ評価する。train の３-fold OOF 計画は各メールを一度検証し、成分を分離する。実際の Nested OOF 学習は未実装であり、後続では内部学習 fold ごとに TF-IDF、LR、Embedding 分類ヘッド、頻度統計、主分類器を再学習・再生成し、検証対象を混入させない。
+train は学習、dev はモデル・特徴選定、calibration は校正と閾値決定、test は最終独立評価に使う。今回の CLI は dev のみ評価する。train の３-fold OOF 計画は各メールを一度検証し、成分を分離する。Nested OOF では内部学習 fold ごとに TF-IDF、LR、Embedding 分類ヘッド、頻度統計を学習・生成し、検証対象を混入させない。
 
 ## 指標と予測
 

@@ -49,7 +49,7 @@ def probabilities(model, matrix):
     result = model.predict_proba(matrix)
     if list(model.classes_) != [0, 1]: raise ContractError('invalid class order')
     values = [[float(x) for x in pair] for pair in result]
-    if any(not all(math.isfinite(x) and 0 <= x <= 1 for x in pair) or abs(sum(pair)-1) > 1e-6 for pair in values):
+    if any(len(pair) != 2 or not all(math.isfinite(x) and 0 <= x <= 1 for x in pair) or abs(sum(pair)-1) > 1e-6 for pair in values):
         raise ContractError('invalid probabilities')
     return values
 
