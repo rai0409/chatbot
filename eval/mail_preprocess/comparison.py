@@ -91,7 +91,7 @@ def run(data, manifest, out, seed=42, selected=None):
             oof.setdefault(name, {}).update(outrows); all_labels.setdefault(name, []).extend(result['labels']); all_probs.setdefault(name, []).extend(probs); oof_units.setdefault(name, []).extend([{'mail_id': row['unit']['mail_id'], 'unit_index': row['unit']['unit_index'], 'fold': fold['fold'], 'p_keep': pair[0], 'p_exclude': pair[1]} for row, pair in zip(result['rows'], probs)])
     train_ids = manifest['partitions']['train']['mail_ids']; dev_ids = manifest['partitions']['dev']['mail_ids']; dev = _train_and_predict(data, manifest, train_ids, dev_ids, seed, enabled)
     history.append({'outer_fold': None, 'fit_mail_ids': train_ids, 'validation_mail_ids': dev_ids, 'inner_fits': dev['inner_fits'], 'schema_sha256': fingerprint(dev['schema']), 'statistics_sha256': dev['statistics_sha256'], 'offsets': dev['offsets'], 'models': dev['models']})
-    report = {'dataset_sha256': fingerprint(data), 'manifest_sha256': manifest['manifest_sha256'], 'seed': seed, 'device': 'cpu', 'ruri': 'MODEL_UNAVAILABLE', 'unavailable': unavailable, 'models': {}}
+    report = {'dataset_sha256': fingerprint(data), 'manifest_sha256': manifest['manifest_sha256'], 'seed': seed, 'device': 'cpu', 'ruri': 'NOT_IMPLEMENTED', 'unavailable': unavailable, 'models': {}}
     for name, probs in dev['outputs'].items():
         oof_pred = {'dataset_sha256': fingerprint(data), 'manifest_sha256': manifest['manifest_sha256'], 'records': list(oof[name].values())}
         dev_pred = {'dataset_sha256': fingerprint(data), 'manifest_sha256': manifest['manifest_sha256'], 'records': list(predictions(dev['rows'], probs, manifest, expected_ids=dev_ids).values())}
