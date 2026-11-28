@@ -74,7 +74,14 @@ def _train_and_predict(data, manifest, train_ids, evaluation_ids, seed, enabled,
                         head_failures[key] = {'status': 'FAILED', 'stage': 'inner_fit', 'exception_type': type(exc).__name__}
                         continue
                     convergence[key] = convergence.get(key, False) or warned
-                    for row, prob in zip(va, training.probabilities(head, vector_val)):
+                    try:
+                        inner_probs = training.probabilities(head, vector_val)
+                    except ContractError:
+                        raise
+                    except (ValueError, RuntimeError, OSError) as exc:
+                        head_failures[key] = {'status': 'FAILED', 'stage': 'inner_predict', 'exception_type': type(exc).__name__}
+                        continue
+                    for row, prob in zip(va, inner_probs):
                         k = (row['unit']['mail_id'], row['unit']['unit_index'])
                         if k in embedding_oof.setdefault(key, {}): raise ContractError('duplicate embedding OOF')
                         embedding_oof[key][k] = prob
@@ -110,7 +117,14 @@ def _train_and_predict(data, manifest, train_ids, evaluation_ids, seed, enabled,
                     head_failures[key] = {'status': 'FAILED', 'stage': 'outer_fit', 'exception_type': type(exc).__name__}
                     meta[key] = head_failures[key]
                     continue
-                started = time.perf_counter(); outputs[key] = training.probabilities(head, vector_eval); infer_time = time.perf_counter()-started
+                try:
+                    started = time.perf_counter(); outputs[key] = training.probabilities(head, vector_eval); infer_time = time.perf_counter()-started
+                except ContractError:
+                    raise
+                except (ValueError, RuntimeError, OSError) as exc:
+                    head_failures[key] = {'status': 'FAILED', 'stage': 'outer_predict', 'exception_type': type(exc).__name__}
+                    meta[key] = head_failures[key]
+                    continue
                 meta[key] = {'estimator': type(head).__module__+'.'+type(head).__name__, 'params': report_params(head.get_params()), 'convergence_warning': convergence[key] or warned, 'train_seconds': train_time, 'inference_seconds': infer_time, 'feature_dimensions': 512, 'units': len(eval_rows), 'training_units': len(indices)}
     for name in enabled:
         configs = [('numeric', True, False, False), ('numeric_no_frequency', False, False, False), ('stacked', True, True, False)]
