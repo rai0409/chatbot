@@ -32,3 +32,16 @@ python -m eval.mail_preprocess score --dataset synthetic.json --splits splits.js
 既存出力は上書きしない。分割はデータセットと manifest の fingerprint を検証し、dev 全件以外の予測を拒否する。次工程では文字 n-gram＋LR と Ruri＋分類ヘッドを特徴量供給モデル、LightGBM・CatBoost・XGBoost・HGB を統合分類器として比較する。CRF・BiGRU・Transformer は独立した追加効果を比較する。
 
 公開 Python API もデータセットと manifest を検証し、保存 fingerprint と再生成した正規 manifest の両方に一致する場合だけ dev を評価する。未知の基準モデル、非有限数、UTF-8 にできない Unicode を拒否する。付属の合成 fixture は署名の KEEP / EXCLUDE、判断保留、重要本文と装飾行を含む。装飾行に見える重要本文もあり、基準モデルが誤除外し得ることを検証する。
+
+## Stage 2 特徴量
+
+```sh
+python -m eval.mail_preprocess features --dataset stage2.json --splits splits.json --mode dev --out dev-features
+python -m eval.mail_preprocess features --dataset stage2.json --splits splits.json --mode oof --out oof-features
+```
+
+原文の句読点・改行で単位を作り、空白も含めて元の Unicode code point 範囲を覆う。単位は正解を見ずに生成する。targets.json は正解範囲との交差による構造・保持の非空白文字数と保守的な保持ターゲットを記録する。混在時 KEEP を優先し、KEEP がなく UNKNOWN を含む場合は UNKNOWN、既知 EXCLUDE のみは EXCLUDE、空白のみは null とする。
+
+DEV は train で fit し train と dev を変換する。OOF は各 fold の train で別々に fit し、その validation のみを変換する。各出力ディレクトリの manifest.json に fit と transform の mail_id、データセット・分割・schema・統計 fingerprint、設定を記録する。dev/ または fold-0/〜fold-2/ には features.json（unit offset、dense、categorical、frequency、namespace ごとの疎な [語彙 index, TF-IDF]）、targets.json、schema.json、statistics.json、manifest.json がある。語彙はメール単位の文書頻度降順、同順位は文字列順で、既定は min_df=2、各 namespace の max_features=200000。IDF は log((1+学習メール数)/(1+メール文書頻度))+1、TF は単位内出現回数。送信者未知または未学習は sender_document=null。文字列特徴は NFKC、casefold、空白正規化後に算出し、生数字と型付き placeholder の n-gram を別々に保存する。規則は分類ラベルを強制しない。
+
+OOF の fold ごとに語彙空間が異なるため疎な特徴量を直接結合しない。後続学習器は fold ごとに学習し、共通クラス順序の予測確率を OOF として集約する。calibration/test は今回使用しない。特徴量 artifact は原文由来の語彙・頻度を含み得るため、実データの artifact を公開可能と扱わない。
