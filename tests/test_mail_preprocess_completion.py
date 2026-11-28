@@ -105,6 +105,12 @@ def test_embedding_head_failure_isolated(tmp_path, monkeypatch):
                 cache[mode+'_truncation'] = [{'mail_id':key[0], 'unit_index':key[1], 'truncated':False} for key in keys]
             return cache
     monkeypatch.setattr(embeddings,'LocalRuri',FakeRuri)
+    import importlib.metadata
+    original_version = importlib.metadata.version
+    def optional_absent(name):
+        if name in ('torch', 'sentence-transformers'): raise importlib.metadata.PackageNotFoundError(name)
+        return original_version(name)
+    monkeypatch.setattr(importlib.metadata, 'version', optional_absent)
     fit = training.fit_embedding
     def broken(vectors, labels, kind, seed=42):
         if kind == 'mlp': raise RuntimeError('synthetic failure')
@@ -112,6 +118,8 @@ def test_embedding_head_failure_isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(training,'fit_embedding',broken)
     d=dataset.load(FIXTURE); m=splits.make(d,42)
     result=comparison.run(d,m,tmp_path/'out',42,['hgb'],str(tmp_path))
+    assert result['ruri_info']['identity']['provenance_status']=='NOT_AVAILABLE'
+    assert result['ruri_info']['torch_version'] is None
     assert result['models']['ruri_unit_mlp']['status']=='FAILED'
     assert result['models']['ruri_context_mlp']['status']=='FAILED'
     assert result['models']['ruri_context_lr']['status']=='PASS'
@@ -143,3 +151,62 @@ def test_model_failure_outranks_missing_dependency(tmp_path, monkeypatch):
     assert report['models']['ruri_unit_lr']['status'] == 'FAILED'
     assert report['models']['lightgbm_numeric']['status'] == 'DEPENDENCY_UNAVAILABLE'
     assert report['models']['hgb_numeric']['status'] == 'PASS'
+
+
+def test_ruri_identity_requires_files_and_is_not_self_verified(tmp_path):
+    import json
+    from eval.mail_preprocess.embeddings import inspect_model
+    from eval.mail_preprocess.contracts import ContractError
+    with pytest.raises(ContractError): inspect_model(tmp_path)
+    for name in ('modules.json','sentence_bert_config.json','tokenizer.json','tokenizer_config.json','model.safetensors'):
+        (tmp_path/name).write_text('{}')
+    (tmp_path/'tokenizer.json').write_text(json.dumps({'model':{}}))
+    (tmp_path/'modules.json').write_text(json.dumps([{'type':'sentence_transformers.models.Pooling'}]))
+    header=json.dumps({'t':{'dtype':'F32','shape':[1],'data_offsets':[0,4]}}).encode()
+    (tmp_path/'model.safetensors').write_bytes(len(header).to_bytes(8,'little')+header+b'1234')
+    (tmp_path/'1_Pooling').mkdir()
+    (tmp_path/'config.json').write_text(json.dumps({'hidden_size':512,'_name_or_path':'cl-nagoya__ruri-v3-pt-130m'}))
+    (tmp_path/'1_Pooling/config.json').write_text(json.dumps({'word_embedding_dimension':512,'pooling_mode_mean_tokens':True}))
+    info=inspect_model(tmp_path)
+    assert info['provenance_status']=='UNVERIFIED_NO_INDEPENDENT_HASH_MANIFEST'
+    assert len(info['sha256']['model.safetensors'])==64
+    (tmp_path/'model.safetensors').write_bytes(b'corrupt')
+    with pytest.raises(ContractError): inspect_model(tmp_path)
+    (tmp_path/'model.safetensors').write_bytes(len(header).to_bytes(8,'little')+header+b'1234')
+    (tmp_path/'config.json').write_text(json.dumps({'hidden_size':128}))
+    with pytest.raises(ContractError): inspect_model(tmp_path)
+
+
+@pytest.mark.parametrize('phase', ['fit', 'predict'])
+def test_catboost_specific_failure_isolation(tmp_path, monkeypatch, phase):
+    import sys
+    import types
+    import numpy as np
+    from eval.mail_preprocess import backends
+    class CatBoostError(Exception): pass
+    monkeypatch.setitem(sys.modules, 'catboost', types.SimpleNamespace(CatBoostError=CatBoostError))
+    old_available,old_make=backends.available,backends.make
+    monkeypatch.setattr(backends,'available',lambda name:'test' if name=='catboost' else old_available(name))
+    class Broken:
+        classes_=np.asarray([0,1])
+        def fit(self,*args):
+            if phase=='fit': raise CatBoostError('synthetic')
+            return self
+        def predict_proba(self,*args): raise CatBoostError('synthetic')
+    monkeypatch.setattr(backends,'make',lambda name,seed=42:Broken() if name=='catboost' else old_make(name,seed))
+    d=dataset.load(FIXTURE); m=splits.make(d,42)
+    report=comparison.run(d,m,tmp_path/'out',42,['hgb','catboost'])
+    assert report['models']['catboost_numeric']['status']=='FAILED'
+    assert report['models']['catboost_numeric']['stage']==phase
+    assert report['models']['catboost_numeric']['exception_type']=='CatBoostError'
+    assert report['models']['char_lr']['status']=='PASS' and report['models']['hgb_numeric']['status']=='PASS'
+
+
+def test_backend_contract_error_is_not_swallowed(tmp_path, monkeypatch):
+    from eval.mail_preprocess import backends
+    from eval.mail_preprocess.contracts import ContractError
+    class Broken:
+        def fit(self,*args): raise ContractError('invalid model contract')
+    monkeypatch.setattr(backends,'make',lambda name,seed=42:Broken())
+    d=dataset.load(FIXTURE);m=splits.make(d,42)
+    with pytest.raises(ContractError):comparison.run(d,m,tmp_path/'out',42,['hgb'])

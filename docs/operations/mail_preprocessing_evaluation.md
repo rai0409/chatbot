@@ -51,3 +51,9 @@ OOF の fold ごとに語彙空間が異なるため疎な特徴量を直接結�
 物理行単位の引用深度・行長、および電話番号 placeholder の修正を反映した特徴量 schema は version 2 とする。version 1 の schema をこの実装の transform に渡すことはできない。学習用ターゲットには非空白文字数と CRITICAL 文字数を含む。
 
 `compare --dataset PATH --splits PATH --out DIR --seed 42 --backends hgb --ruri-model /local/snapshot --ruri-device cpu` は Nested OOF を実行する。Ruri 未指定は NOT_REQUESTED、指定時はローカルファイルのみ使用する。分類向け `トピック: `、モデル付属の平均 pooling と L2 正規化を利用し、入力は UNIT または対象・件名・前後最大２単位の CONTEXT、上限512 tokens。埋め込みは固定し、LR と MLP ヘッドは fold 内で個別に学習する。学習行の頻度は所属 component を除いて算出する。各 backend は数値特徴量の頻度あり・なし、文字 LR、Ruri CONTEXT LR、両方の OOF 確率を使う構成を比較する。`nested-plan.json` には fit と検証の範囲、列順序、学習器の設定を記録する。NaN の欠損 sentinel は型付き文字列表現で報告し、学習器の設定は変更しない。確率・指標の非有限値は拒否する。要求した backend が不足または失敗した場合も他の結果を保存し、終了コードは非0とする。合成データの結果をリリースやモデル採用の判定に用いない。
+
+## Stage 3A の合成 pilot と依存関係
+
+`python -m eval.mail_preprocess.pilot_dataset --out /tmp/mail-pilot --seed 42` は架空の400通、生成系列、重複監査、品質レポート、分割 manifest を生成する。文字4-shingle の Jaccard 0.85 以上と共通系列を推移的に統合し、生成後・学習前に構造・保持ラベル、fold のクラス、系列の分離を検証する。これは現在の raw text 境界の合成試験であり、MIME/HTML parser や実メールの品質測定ではない。文章はプログラムで生成されたため、実運用の文体・分布を代表する保証はない。
+
+頻度は全体と component 別の差分で計算し、学習語彙を作ることなく従来の component 除外結果を再現する。語彙 lookup は同一の変更されない学習 schema の間で再利用し、異なる schema では作り直す。Ruri の設定・tokenizer・重みの hash と pooling を記録するが、独立した期待 hash がないため来歴は `UNVERIFIED_NO_INDEPENDENT_HASH_MANIFEST` とする。

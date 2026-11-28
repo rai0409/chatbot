@@ -140,14 +140,16 @@ def _train_and_predict(data, manifest, train_ids, evaluation_ids, seed, enabled,
             try:
                 classifier = backends.make(name, seed)
                 started = time.perf_counter(); classifier.fit(np.asarray([x[i] for i in indices]), np.asarray(y)); train_time = time.perf_counter()-started
-            except (ValueError, RuntimeError, OSError, ImportError) as exc:
+            except ContractError:
+                raise
+            except backends.exceptions(name) as exc:
                 meta[key] = {'status': 'FAILED', 'stage': 'fit', 'exception_type': type(exc).__name__}
                 continue
             try:
                 started = time.perf_counter(); outputs[key] = training.probabilities(classifier, np.asarray(xx)); infer_time = time.perf_counter()-started
             except ContractError:
                 raise
-            except (ValueError, RuntimeError, OSError) as exc:
+            except backends.exceptions(name) as exc:
                 meta[key] = {'status': 'FAILED', 'stage': 'predict', 'exception_type': type(exc).__name__}
                 continue
             meta[key] = {'library_version': backends.available(name), 'estimator': type(classifier).__module__+'.'+type(classifier).__name__, 'params': report_params(classifier.get_params()), 'train_seconds': train_time, 'inference_seconds': infer_time, 'feature_dimensions': len(colnames) + (2 if use_lr else 0) + (2 if use_ruri else 0), 'feature_columns': colnames + (['char_p_keep','char_p_exclude'] if use_lr else []) + (['ruri_p_keep','ruri_p_exclude'] if use_ruri else []), 'training_units': len(indices), 'units': len(eval_rows)}
@@ -262,8 +264,8 @@ def run(data, manifest, out, seed=42, selected=None, ruri_model=None, ruri_devic
     else:
         report['overall_status'] = 'PASS'
     if embedding_cache is not None:
-        import importlib.metadata
+        metadata = extractor.metadata() if callable(getattr(extractor, 'metadata', None)) else {'identity': {'provenance_status': 'NOT_AVAILABLE'}, 'sentence_transformers_version': None, 'torch_version': None, 'local_files_only': None}
         write_json(root / 'ruri-truncation.json', {'unit': embedding_cache['UNIT_truncation'], 'context': embedding_cache['CONTEXT_truncation']})
-        report['ruri_info'] = {'path': str(ruri_model), 'revision': Path(ruri_model).resolve().name, 'model': Path(ruri_model).parent.parent.name, 'device': ruri_device, 'dimensions': 512, 'max_tokens': 512, 'prefix': embeddings.PREFIX, 'pooling': 'mean', 'normalize_embeddings': True, 'sentence_transformers_version': importlib.metadata.version('sentence-transformers'), 'torch_version': importlib.metadata.version('torch'), 'unit_truncated': embedding_cache['UNIT_truncated'], 'context_truncated': embedding_cache['CONTEXT_truncated']}
+        report['ruri_info'] = {'path': str(ruri_model), 'revision': Path(ruri_model).resolve().name, 'model': Path(ruri_model).parent.parent.name, 'device': ruri_device, 'dimensions': 512, 'max_tokens': 512, 'prefix': embeddings.PREFIX, 'pooling': 'mean', 'normalize_embeddings': True, 'sentence_transformers_version': metadata['sentence_transformers_version'], 'torch_version': metadata['torch_version'], 'identity': metadata['identity'], 'local_files_only': metadata['local_files_only'], 'unit_truncated': embedding_cache['UNIT_truncated'], 'context_truncated': embedding_cache['CONTEXT_truncated']}
     write_json(root / 'nested-plan.json', history); write_json(root / 'schema.json', dev['schema']); write_json(root / 'comparison-report.json', report)
     return report

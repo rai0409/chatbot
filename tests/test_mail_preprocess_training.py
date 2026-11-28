@@ -73,3 +73,57 @@ def test_outer_validation_exclusion_and_class_validation():
     assert frequency.fit([r for r in altered['records'] if r['mail_id'] in fit_ids]) == before
     with pytest.raises(ContractError): comparison.predictions([{}], [], manifest)
     with pytest.raises(ContractError): comparison.predictions([{}], [[float('nan'), 1]], manifest)
+
+
+def test_frequency_subtraction_matches_reference(monkeypatch):
+    from eval.mail_preprocess import frequency
+    records = [
+        {'mail_id':'a','text':'同文\n同文\n  ','subject':'','sender_group_id':'s'},
+        {'mail_id':'b','text':'同文\n別','subject':'','sender_group_id':'s'},
+        {'mail_id':'c','text':'別\n','subject':'','sender_group_id':'t'},
+        {'mail_id':'d','text':'','subject':'','sender_group_id':None},
+    ]
+    groups = {'a':'x','b':'x','c':'y','d':'z'}
+    expected = {}
+    for r in records:
+        remaining = [v for v in records if groups[v['mail_id']] != groups[r['mail_id']]]
+        reference = frequency.fit(remaining)
+        expected[r['mail_id']] = [row['frequency'] for row in frequency.transform(r, reference)]
+    def forbidden(*args, **kwargs): raise AssertionError('frequency.fit must not run')
+    monkeypatch.setattr(frequency, 'fit', forbidden)
+    assert training.exclude_component_frequency(records, groups) == expected
+
+
+def test_lookup_reused_and_scoped(monkeypatch):
+    from eval.mail_preprocess import frequency
+    record={'mail_id':'a','text':'同文','subject':'','sender_group_id':None,'spans':[{'start':0,'end':2,'structure':'CONTENT','retention':'KEEP'}]}
+    model = frequency.fit([record], {'min_df':1,'max_features':20})
+    other = frequency.fit([record], {'min_df':1,'max_features':20})
+    lookup = frequency.prepare_lookup(model)
+    assert frequency.prepare_lookup(model) is lookup
+    assert frequency.prepare_lookup(other) is not lookup
+    assert frequency.transform(record, model, lookup) == frequency.transform(record, model)
+    with pytest.raises(ContractError): frequency.transform(record, other, lookup)
+    original = frequency.prepare_lookup
+    calls=[]
+    def counted(m): calls.append(1); return original(m)
+    monkeypatch.setattr(frequency, 'prepare_lookup', counted)
+    training.rows_for([record,record], model)
+    assert len(calls)==1
+
+
+def test_frequency_subtraction_randomized_reference():
+    import random
+    from eval.mail_preprocess import frequency
+    rng=random.Random(42)
+    values=['','  ','共通','金額','同文\r\n','承認。','  共通  ']
+    for trial in range(12):
+        records=[];groups={}
+        for i in range(12):
+            mid=f'{trial}-{i}'
+            records.append({'mail_id':mid,'text':''.join(rng.choices(values,k=rng.randrange(4))),'subject':'','sender_group_id':rng.choice([None,'s1','s2'])})
+            groups[mid]=f'c{i//3}'
+        actual=training.exclude_component_frequency(records,groups)
+        for r in records:
+            ref=frequency.fit([v for v in records if groups[v['mail_id']]!=groups[r['mail_id']]])
+            assert actual[r['mail_id']]==[row['frequency'] for row in frequency.transform(r,ref)]

@@ -6,6 +6,8 @@ from .features import extract, ngrams, normalize
 from .units import make_units
 
 DEFAULT_CONFIG = {'min_df': 2, 'max_features': 200000}
+# A single schema-scoped cache bounds memory and never shares across fold schemas.
+_LAST_LOOKUP = None
 
 
 def fit(records, config=None):
@@ -34,11 +36,22 @@ def fit(records, config=None):
     return {'config': config, 'schema': schema, 'statistics': stats, 'schema_sha256': fingerprint(schema), 'statistics_sha256': fingerprint(stats)}
 
 
-def transform(record, model):
+def prepare_lookup(model):
     if model.get('schema', {}).get('version') != 2:
         raise ContractError('unsupported feature schema version')
-    rows = extract(record); vocab = model['schema']['vocabulary']; stats = model['statistics']
-    lookup = {name: {g: i for i, g in enumerate(values)} for name, values in vocab.items()}
+    global _LAST_LOOKUP
+    if _LAST_LOOKUP is None or _LAST_LOOKUP[0] is not model['schema']:
+        _LAST_LOOKUP = (model['schema'], {name: {g: i for i, g in enumerate(values)} for name, values in model['schema']['vocabulary'].items()})
+    return _LAST_LOOKUP
+
+
+def transform(record, model, lookup=None):
+    if model.get('schema', {}).get('version') != 2:
+        raise ContractError('unsupported feature schema version')
+    rows = extract(record); stats = model['statistics']
+    if lookup is None: lookup = prepare_lookup(model)
+    if lookup[0] is not model['schema']: raise ContractError('lookup belongs to another schema')
+    lookup = lookup[1]
     for row in rows:
         u = row['unit']; value = normalize(record['text'][u['start']:u['end']]); sparse = {}
         for name, counts in ngrams(value).items():

@@ -22,8 +22,9 @@ def sparse_matrix(rows, schema):
 
 def rows_for(records, model):
     rows, labels = [], []
+    lookup = frequency.prepare_lookup(model)
     for r in records:
-        transformed = frequency.transform(r, model)
+        transformed = frequency.transform(r, model, lookup)
         rows.extend(transformed); labels.extend(units.targets(r, [row['unit'] for row in transformed]))
     return rows, labels
 
@@ -65,19 +66,32 @@ def numeric(rows, schema, use_frequency=True):
 
 
 def exclude_component_frequency(records, component_for):
-    """Fit counts from other components for each training mail, without changing vocabulary."""
+    """Subtract component-local counts from training totals in linear passes."""
+    from collections import Counter, defaultdict
     from .features import normalize
-    grouped = {}
-    for record in records: grouped.setdefault(component_for[record['mail_id']], []).append(record)
-    models = {cid: frequency.fit([r for r in records if component_for[r['mail_id']] != cid]) for cid in grouped}
+    total_units, total_docs = Counter(), Counter()
+    local_units, local_docs = defaultdict(Counter), defaultdict(Counter)
+    total_sender, local_sender = defaultdict(Counter), defaultdict(Counter)
+    sender_mails, local_sender_mails = Counter(), Counter()
+    cached = []
+    for r in records:
+        cid = component_for[r['mail_id']]
+        values = [normalize(r['text'][u['start']:u['end']]) for u in units.make_units(r['mail_id'], r['text'])]
+        unique = set(values)
+        total_units.update(values); local_units[cid].update(values)
+        total_docs.update(unique); local_docs[cid].update(unique)
+        sender = r['sender_group_id']
+        if sender is not None:
+            total_sender[sender].update(unique); local_sender[(cid, sender)].update(unique)
+            sender_mails[sender] += 1; local_sender_mails[(cid, sender)] += 1
+        cached.append((r['mail_id'], cid, sender, values))
     result = {}
-    for cid, group in grouped.items():
-        for r in group:
-            stats = models[cid]['statistics']; sender = r['sender_group_id']; values = []
-            for u in units.make_units(r['mail_id'], r['text']):
-                val = normalize(r['text'][u['start']:u['end']]); per_sender = stats['sender_document_frequency'].get(sender)
-                values.append({'document': stats['document_frequency'].get(val, 0), 'unit': stats['unit_frequency'].get(val, 0), 'sender_document': per_sender.get(val, 0) if per_sender is not None else None})
-            result[r['mail_id']] = values
+    for mid, cid, sender, values in cached:
+        sender_exists = sender is not None and sender_mails[sender] > local_sender_mails[(cid, sender)]
+        result[mid] = [{'document': total_docs[value] - local_docs[cid][value],
+                        'unit': total_units[value] - local_units[cid][value],
+                        'sender_document': total_sender[sender][value] - local_sender[(cid, sender)][value] if sender_exists else None}
+                       for value in values]
     return result
 
 

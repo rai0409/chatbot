@@ -31,3 +31,19 @@ def make(name, seed=42):
         return XGBClassifier(n_estimators=100, random_state=seed, n_jobs=1, tree_method='hist')
     from sklearn.ensemble import HistGradientBoostingClassifier
     return HistGradientBoostingClassifier(max_iter=100, random_state=seed)
+
+
+def exceptions(name):
+    """Backend-specific exceptions plus ordinary estimator failures."""
+    common = (ValueError, RuntimeError, OSError, ImportError)
+    if name == 'catboost':
+        from catboost import CatBoostError
+        return common + (CatBoostError,)
+    if name == 'lightgbm':
+        from lightgbm.basic import LightGBMError
+        return common + (LightGBMError,)
+    if name == 'xgboost':
+        from xgboost.core import XGBoostError
+        return common + (XGBoostError,)
+    if name == 'hgb': return common
+    raise ContractError('unknown backend')
