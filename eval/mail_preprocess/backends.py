@@ -16,6 +16,10 @@ def probe(name):
         return {'status': 'DEPENDENCY_UNAVAILABLE' if exc.name == module else 'FAILED', 'stage': 'import', 'exception_type': type(exc).__name__}
     except (ImportError, OSError) as exc:
         return {'status': 'FAILED', 'stage': 'import', 'exception_type': type(exc).__name__}
+    except ContractError:
+        raise
+    except exceptions(name) as exc:
+        return {'status': 'FAILED', 'stage': 'import', 'exception_type': type(exc).__name__}
 
 
 def available(name):

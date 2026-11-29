@@ -68,3 +68,51 @@ def test_probability_shape_violation_is_contract_error():
         classes_=[0,1]
         def predict_proba(self, matrix): return [[0.2,0.3,0.5]]
     with pytest.raises(ContractError):training.probabilities(Bad(),[[]])
+
+
+@pytest.mark.parametrize('name,module_name,error_name',[('lightgbm','lightgbm.basic','LightGBMError'),('xgboost','xgboost.core','XGBoostError')])
+def test_other_backend_specific_exceptions_are_isolated(tmp_path,monkeypatch,name,module_name,error_name):
+    import sys
+    import types
+    from eval.mail_preprocess import backends
+    class SpecificFailure(Exception): pass
+    monkeypatch.setitem(sys.modules,module_name,types.SimpleNamespace(**{error_name:SpecificFailure}))
+    actual_available,actual_make=backends.available,backends.make
+    monkeypatch.setattr(backends,'available',lambda n:'test' if n==name else actual_available(n))
+    class Broken:
+        def fit(self,*args): raise SpecificFailure('synthetic')
+    monkeypatch.setattr(backends,'make',lambda n,seed=42:Broken() if n==name else actual_make(n,seed))
+    d=dataset.load(FIXTURE);m=splits.make(d,42);report=comparison.run(d,m,tmp_path/'out',42,[name,'hgb'])
+    assert report['models'][name+'_numeric']['status']=='FAILED'
+    assert report['models'][name+'_numeric']['exception_type']=='SpecificFailure'
+    assert report['models']['hgb_numeric']['status']=='PASS'
+    assert report['models']['char_lr']['status']=='PASS'
+
+
+def test_partial_oof_is_not_published(tmp_path,monkeypatch):
+    d=dataset.load(FIXTURE);m=splits.make(d,42);original=training.fit_lr;calls=[]
+    def intermittent(*args,**kwargs):
+        calls.append(1)
+        if len(calls)==1: raise RuntimeError('first fold failure')
+        return original(*args,**kwargs)
+    monkeypatch.setattr(training,'fit_lr',intermittent)
+    report=comparison.run(d,m,tmp_path/'out',42,['hgb'])
+    assert report['models']['char_lr']['status']=='FAILED'
+    assert report['models']['hgb_stacked']['status']=='FAILED'
+    assert report['models']['hgb_numeric']['status']=='PASS'
+    assert not (tmp_path/'out'/'char_lr-oof.json').exists()
+
+
+def test_backend_specific_import_error_is_classified(monkeypatch):
+    import sys
+    import types
+    from eval.mail_preprocess import backends
+    class CatBoostError(Exception):pass
+    monkeypatch.setitem(sys.modules,'catboost',types.SimpleNamespace(CatBoostError=CatBoostError))
+    original=importlib.import_module
+    def broken(name,*args,**kwargs):
+        if name=='catboost': raise CatBoostError('synthetic')
+        return original(name,*args,**kwargs)
+    monkeypatch.setattr(importlib,'import_module',broken)
+    status=backends.probe('catboost')
+    assert status=={'status':'FAILED','stage':'import','exception_type':'CatBoostError'}
