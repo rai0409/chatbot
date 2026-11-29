@@ -77,8 +77,8 @@ def test_other_backend_specific_exceptions_are_isolated(tmp_path,monkeypatch,nam
     from eval.mail_preprocess import backends
     class SpecificFailure(Exception): pass
     monkeypatch.setitem(sys.modules,module_name,types.SimpleNamespace(**{error_name:SpecificFailure}))
-    actual_available,actual_make=backends.available,backends.make
-    monkeypatch.setattr(backends,'available',lambda n:'test' if n==name else actual_available(n))
+    actual_probe,actual_make=backends.probe,backends.make
+    monkeypatch.setattr(backends,'probe',lambda n:{'status':'PASS','version':'test'} if n==name else actual_probe(n))
     class Broken:
         def fit(self,*args): raise SpecificFailure('synthetic')
     monkeypatch.setattr(backends,'make',lambda n,seed=42:Broken() if n==name else actual_make(n,seed))

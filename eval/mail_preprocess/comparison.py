@@ -211,9 +211,9 @@ def run(data, manifest, out, seed=42, selected=None, ruri_model=None, ruri_devic
     if type(seed) is not int: raise ContractError('invalid seed')
     names = list(backends.NAMES if selected is None else selected)
     if any(n not in backends.NAMES for n in names) or len(set(names)) != len(names): raise ContractError('unknown backend')
-    versions = {n: backends.available(n) for n in names}
-    enabled = [n for n in names if versions[n] is not None]
-    backend_failures = {n: backends.probe(n) for n in names if versions[n] is None}
+    probes = {n: backends.probe(n) for n in names}
+    enabled = [n for n in names if probes[n]['status'] == 'PASS']
+    backend_failures = {n: probes[n] for n in names if probes[n]['status'] != 'PASS'}
     unavailable = {n: details['status'] for n,details in backend_failures.items()}
     root = Path(out); root.mkdir(exist_ok=False)
     embedding_cache = None; ruri_status = 'NOT_REQUESTED'; ruri_error = {}

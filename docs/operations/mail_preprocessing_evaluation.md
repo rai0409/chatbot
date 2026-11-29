@@ -57,3 +57,7 @@ OOF の fold ごとに語彙空間が異なるため疎な特徴量を直接結�
 `python -m eval.mail_preprocess.pilot_dataset --out /tmp/mail-pilot --seed 42` は架空の400通、生成系列、重複監査、品質レポート、分割 manifest を生成する。文字4-shingle の Jaccard 0.85 以上と共通系列を推移的に統合し、生成後・学習前に構造・保持ラベル、fold のクラス、系列の分離を検証する。これは現在の raw text 境界の合成試験であり、MIME/HTML parser や実メールの品質測定ではない。文章はプログラムで生成されたため、実運用の文体・分布を代表する保証はない。
 
 頻度は全体と component 別の差分で計算し、学習語彙を作ることなく従来の component 除外結果を再現する。語彙 lookup は同一の変更されない学習 schema の間で再利用し、異なる schema では作り直す。Ruri の設定・tokenizer・重みの hash と pooling を記録するが、独立した期待 hash がないため来歴は `UNVERIFIED_NO_INDEPENDENT_HASH_MANIFEST` とする。
+
+## Stage 4A 系列分類
+
+`python -m eval.mail_preprocess.sequence --dataset DATA --splits MANIFEST --ruri-model LOCAL_SNAPSHOT --out DIR --seed 42` は Ruri UNIT と既存 dense 特徴量を使い、Linear、Linear＋CRF、BiGRU、BiGRU＋CRF をそれぞれ outer OOF と dev で評価する。メールごとに系列を分け、未知・空白ラベルは CRF では両状態を許可し、非 CRF の損失から除く。標準化は各学習 fold のみで fit する。固定閾値と既存文字単位評価を使い、calibration/test は使用しない。CRF は周辺確率を行動へ変換する。結果は合成データの動作確認であり実メールでの品質を示さない。

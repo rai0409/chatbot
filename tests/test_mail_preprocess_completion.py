@@ -143,8 +143,8 @@ def test_model_failure_outranks_missing_dependency(tmp_path, monkeypatch):
     class FailingRuri:
         def __init__(self, path, device): raise RuntimeError('synthetic failure')
     monkeypatch.setattr(embeddings, 'LocalRuri', FailingRuri)
-    available = backends.available
-    monkeypatch.setattr(backends, 'available', lambda name: None if name == 'lightgbm' else available(name))
+    probe = backends.probe
+    monkeypatch.setattr(backends, 'probe', lambda name: {'status':'DEPENDENCY_UNAVAILABLE','stage':'import','exception_type':'ModuleNotFoundError'} if name == 'lightgbm' else probe(name))
     d = dataset.load(FIXTURE); m = splits.make(d,42)
     report = comparison.run(d,m,tmp_path/'out',42,['hgb','lightgbm'],str(tmp_path))
     assert report['overall_status'] == 'FAILED'
@@ -185,8 +185,8 @@ def test_catboost_specific_failure_isolation(tmp_path, monkeypatch, phase):
     from eval.mail_preprocess import backends
     class CatBoostError(Exception): pass
     monkeypatch.setitem(sys.modules, 'catboost', types.SimpleNamespace(CatBoostError=CatBoostError))
-    old_available,old_make=backends.available,backends.make
-    monkeypatch.setattr(backends,'available',lambda name:'test' if name=='catboost' else old_available(name))
+    old_probe,old_make=backends.probe,backends.make
+    monkeypatch.setattr(backends,'probe',lambda name:{'status':'PASS','version':'test'} if name=='catboost' else old_probe(name))
     class Broken:
         classes_=np.asarray([0,1])
         def fit(self,*args):

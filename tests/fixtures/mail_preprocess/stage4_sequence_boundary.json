@@ -1,0 +1,180 @@
+{
+  "schema_version": 1,
+  "dataset_id": "sequence-boundary",
+  "dataset_kind": "synthetic",
+  "annotation_policy_version": "1",
+  "records": [
+    {
+      "mail_id": "m0",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "",
+      "text": "From: fake@example.com\r\n> 過去の依頼\r\n署名：担当\r\n承認します。担当部署\r挨拶。取消します。よろしく。判断保留\n  \n",
+      "spans": [
+        {
+          "start": 0,
+          "end": 24,
+          "structure": "HEADER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 24,
+          "end": 33,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [
+            "REQUEST"
+          ],
+          "quote_depth": 1
+        },
+        {
+          "start": 33,
+          "end": 40,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 40,
+          "end": 46,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "APPROVAL"
+          ],
+          "quote_depth": 0
+        },
+        {
+          "start": 46,
+          "end": 51,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 51,
+          "end": 54,
+          "structure": "SOCIAL",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 54,
+          "end": 60,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "CANCELLATION"
+          ],
+          "quote_depth": 0
+        },
+        {
+          "start": 60,
+          "end": 65,
+          "structure": "SOCIAL",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 65,
+          "end": 70,
+          "structure": "OTHER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 70,
+          "end": 73,
+          "structure": "OTHER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        }
+      ]
+    },
+    {
+      "mail_id": "m1",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "",
+      "text": "",
+      "spans": []
+    },
+    {
+      "mail_id": "m2",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "",
+      "text": "了解。",
+      "spans": [
+        {
+          "start": 0,
+          "end": 3,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [
+            "ACKNOWLEDGEMENT"
+          ],
+          "quote_depth": 0
+        }
+      ]
+    },
+    {
+      "mail_id": "m3",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "",
+      "text": "挨拶、発注変更。",
+      "spans": [
+        {
+          "start": 0,
+          "end": 3,
+          "structure": "SOCIAL",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [
+            "GREETING"
+          ],
+          "quote_depth": 0
+        },
+        {
+          "start": 3,
+          "end": 8,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "CORRECTION"
+          ],
+          "quote_depth": 0
+        }
+      ]
+    }
+  ]
+}
