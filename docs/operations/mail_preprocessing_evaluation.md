@@ -61,3 +61,9 @@ OOF の fold ごとに語彙空間が異なるため疎な特徴量を直接結�
 ## Stage 4A 系列分類
 
 `python -m eval.mail_preprocess.sequence --dataset DATA --splits MANIFEST --ruri-model LOCAL_SNAPSHOT --out DIR --seed 42` は Ruri UNIT と既存 dense 特徴量を使い、Linear、Linear＋CRF、BiGRU、BiGRU＋CRF をそれぞれ outer OOF と dev で評価する。メールごとに系列を分け、未知・空白ラベルは CRF では両状態を許可し、非 CRF の損失から除く。標準化は各学習 fold のみで fit する。固定閾値と既存文字単位評価を使い、calibration/test は使用しない。CRF は周辺確率を行動へ変換する。結果は合成データの動作確認であり実メールでの品質を示さない。
+
+## Stage T1 表形式分類の独立比較
+
+`python -m eval.mail_preprocess.tabular_compare --dataset DATA --splits MANIFEST --out DIR --seed 42 --model T01` は既存の component 分割を維持して 3 outer OOF folds と Train→Dev を比較する。T01–T03 は LightGBM の既存設定・正則化・正則化＋改善特徴量、T04–T07 は CatBoost の既存設定・正則化・改善特徴量・native shape category、T08 は XGBoost、T09 は HGB、T10 は標準化＋LR、T11/T12 は TabICLv2 の既存／改善特徴量。T11/T12 には `--tabicl-model LOCAL_CHECKPOINT` が必要で、固定配布元 revision の期待 SHA-256 とサイズを照合してからモデルをロードする。自動 download は無効。
+
+既存互換58列、改善69列、カテゴリ70列は独立 schema v1 とし、疎語彙は構築しない。頻度は学習範囲のみで計算し、学習行の分子・分母から所属 component を除外する。UNKNOWN／空白は教師あり学習に含めず、評価対象からは除外しない。固定閾値 0.1/0.9 と既存原文範囲指標を利用する。出力ディレクトリは上書き不可。成功時には schema、fold 証跡、OOF/Dev 予測、確率、比較レポートを保存する。失敗レポートの `overall_status` は PASS にならない。モデルごとの実行時間制限は呼出側が管理する。Calibration/Test は分割検証以外に使用しない。合成データの結果は技術検証に限定し、本番採用を意味しない。
