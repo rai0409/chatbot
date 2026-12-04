@@ -850,6 +850,7 @@ def run_raw_document_job(
                     # Private mail must not enter through the generic document path (fail-closed).
                     warnings.append(_bounded_warning(file_name=file_name, reason="mail_table_refused"))
                     continue
+                low_text_pages = getattr(converted, "low_text_pages_without_ocr", None)
                 converted, preprocess_summary = _preprocess_converted(converted)
                 for key, value in preprocess_summary.items():
                     if key == "quantities_by_kind":
@@ -862,11 +863,14 @@ def run_raw_document_job(
                 _write_jsonl(part, converted)
                 part_paths.append(part)
                 chunks.extend(converted)
-                processed_files.append({
+                file_result = {
                     "file": file_name,
                     "source_type": suffix,
                     "chunks": len(converted),
-                })
+                }
+                if suffix == "pdf" and low_text_pages:
+                    file_result["low_text_pages_without_ocr"] = low_text_pages
+                processed_files.append(file_result)
 
             manifest: Dict[str, Any] = {
                 "ok": False,

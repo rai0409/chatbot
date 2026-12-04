@@ -417,3 +417,14 @@ def _old_exact_key(text):
 def test_exact_match_key_is_unchanged(text, old_key, new_key):
     assert _old_exact_key(text) == old_key
     assert exact_match_key(text) == new_key
+
+
+def test_pdf_diagnostic_pages_are_unique_and_sorted(monkeypatch):
+    from rag_core.document_converters import pdf_adapter
+
+    rows = [{"text": "native"}]
+    report = {"pages_low_text_without_ocr": [7, 3, 7]}
+    monkeypatch.setattr(pdf_adapter, "convert_pdf_with_report", lambda *args, **kwargs: (rows, report))
+    result = pdf_adapter.convert_pdf("synthetic.pdf")
+    assert result == rows
+    assert result.low_text_pages_without_ocr == [3, 7]

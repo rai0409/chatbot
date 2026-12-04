@@ -263,3 +263,44 @@ def test_admin_ingestion_ui_distinguishes_jsonl_and_raw_document_flows(monkeypat
     assert "ドライランのみ" in html
     assert "ステージングベクトルストアへ実取込" in html
     assert "PDF / DOCX / XLSX / CSV / PPTX" in html
+
+
+@pytest.mark.parametrize("timeout", [0, 60])
+def test_partial_pdf_page_diagnostics_survive_job_status(monkeypatch, tmp_path, timeout):
+    pytest.importorskip("pdfplumber")
+    from rag_core import extraction
+    from rag_core.document_converters.pdf_adapter import OcrRequired, convert_pdf_with_report
+
+    extraction.load()
+    from docextract.testing import simple_pdf
+
+    monkeypatch.setenv("INGEST_CONVERT_TIMEOUT_SECONDS", str(timeout))
+    monkeypatch.setenv("INGEST_PDF_OCR", "off")
+    native_page = {"texts": [(72, 88, 11, "Synthetic native text for a PDF document.")]}
+    mixed, native, csv, blank = [tmp_path / name for name in ("mixed.pdf", "native.pdf", "faq.csv", "blank.pdf")]
+    mixed.write_bytes(simple_pdf([{}, {"texts": [(72, 88, 11, "Hi")]}, native_page]))
+    native.write_bytes(simple_pdf([{"texts": [(72, 88, 11, "Another native document with different content.")]}]))
+    blank.write_bytes(simple_pdf([{}]))
+    _write_raw_csv(csv)
+    with pytest.raises(OcrRequired):
+        convert_pdf_with_report(blank)
+    expected_rows, report = convert_pdf_with_report(mixed, tenant_id="tenant_raw")
+    assert report["pages_low_text_without_ocr"] == [1, 2]
+    writes = []
+    def ingest(rows, collection):
+        writes.extend(rows)
+        return {"ingested": len(rows)}
+    monkeypatch.setattr(ingestion_jobs, "_ingest_chunks", ingest)
+    for execute in (False, True):
+        job = main.ingestion_raw_documents(main.RawDocumentIngestionRequest(
+            inputs=list(map(str, [mixed, native, csv])), expected_tenant="tenant_raw",
+            collection="pilot_staging_v1", execute=execute, ocr=False,
+        ))
+        assert job["ok"] and job["warnings"] == [] and job["processed_files"] == 3
+        files = main.ingestion_job_status(job["job_id"])["files"]
+        assert {f["file"]: f.get("low_text_pages_without_ocr") for f in files} == {
+            "mixed.pdf": [1, 2], "native.pdf": None, "faq.csv": None,
+        }
+        assert all("low_text_pages_without_ocr" not in f for f in files if f["file"] != "mixed.pdf")
+        assert len(writes) == (job["chunks_generated"] if execute else 0)
+    assert [row for row in writes if row["source_doc"] == "mixed.pdf"] == expected_rows
