@@ -1,0 +1,3199 @@
+{
+  "schema_version": 1,
+  "dataset_id": "stage3-training-diverse",
+  "dataset_kind": "synthetic",
+  "annotation_policy_version": "stage2-1",
+  "records": [
+    {
+      "mail_id": "m0",
+      "corpus_id": "synthetic",
+      "sender_group_id": "sender-a",
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "合成件名0",
+      "text": "承認します。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n\n営業の件、承認します。\n11日の予定は変更しません。\n費用に変更がない場合に限ります。\n営業担当へ確認を依頼します。\n予算100円を超える場合は保留です。\n署名：営業部\n---\n免責：営業部からの自動送信です。\n緊急時は内線300に連絡してください。\n11時までお待ちください。\n営業の変更は取り消します。\n配信停止に関するお知らせ。\nこの条件では対応できません。\nいつもありがとうございます。",
+      "spans": [
+        {
+          "start": 0,
+          "end": 6,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "APPROVAL"
+          ],
+          "quote_depth": 0
+        },
+        {
+          "start": 6,
+          "end": 15,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 15,
+          "end": 24,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 24,
+          "end": 35,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 35,
+          "end": 46,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 46,
+          "end": 56,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 56,
+          "end": 68,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 68,
+          "end": 83,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 83,
+          "end": 100,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 100,
+          "end": 115,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 115,
+          "end": 134,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 134,
+          "end": 141,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 141,
+          "end": 145,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 145,
+          "end": 162,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 162,
+          "end": 182,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 182,
+          "end": 196,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 196,
+          "end": 210,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 210,
+          "end": 224,
+          "structure": "OTHER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 224,
+          "end": 239,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 239,
+          "end": 254,
+          "structure": "SOCIAL",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        }
+      ]
+    },
+    {
+      "mail_id": "m1",
+      "corpus_id": "synthetic",
+      "sender_group_id": "sender-a",
+      "thread_group_id": "thread-a",
+      "duplicate_group_id": null,
+      "subject": "合成件名1",
+      "text": "了解です。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n\n調達の件、進めてください。\n12日の予定は変更しません。\n先方の確認が取れた場合に限ります。\n調達担当へ確認を依頼します。\n予算107円を超える場合は保留です。\n署名：調達部\n====\n免責：調達部からの自動送信です。\n緊急時は内線301に連絡してください。\n12時までお待ちください。\n調達の変更は取り消します。\n配信停止に関するお知らせ。\nこの条件では対応できません。\nいつもありがとうございます。",
+      "spans": [
+        {
+          "start": 0,
+          "end": 5,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "ACKNOWLEDGEMENT"
+          ],
+          "quote_depth": 1
+        },
+        {
+          "start": 5,
+          "end": 14,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 14,
+          "end": 23,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 23,
+          "end": 34,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 34,
+          "end": 45,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 45,
+          "end": 55,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 55,
+          "end": 69,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 69,
+          "end": 84,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 84,
+          "end": 102,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 102,
+          "end": 117,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 117,
+          "end": 136,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 136,
+          "end": 143,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 143,
+          "end": 148,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 148,
+          "end": 165,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 165,
+          "end": 185,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 185,
+          "end": 199,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 199,
+          "end": 213,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 213,
+          "end": 227,
+          "structure": "OTHER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 227,
+          "end": 242,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 242,
+          "end": 257,
+          "structure": "SOCIAL",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        }
+      ]
+    },
+    {
+      "mail_id": "m2",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": "thread-a",
+      "duplicate_group_id": null,
+      "subject": "合成件名2",
+      "text": "いいえ、拒否します。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n\n企画の件、了解いたしました。\n13日の予定は変更しません。\n納期を守れる場合に限ります。\n企画担当へ確認を依頼します。\n予算114円を超える場合は保留です。\n署名：企画部\n____\n免責：企画部からの自動送信です。\n緊急時は内線302に連絡してください。\n13時までお待ちください。\n企画の変更は取り消します。\n配信停止に関するお知らせ。\nこの条件では対応できません。\nいつもありがとうございます。",
+      "spans": [
+        {
+          "start": 0,
+          "end": 10,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "REJECTION"
+          ],
+          "quote_depth": 0
+        },
+        {
+          "start": 10,
+          "end": 19,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 19,
+          "end": 28,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 28,
+          "end": 39,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 39,
+          "end": 50,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 50,
+          "end": 60,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 60,
+          "end": 75,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 75,
+          "end": 90,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 90,
+          "end": 105,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 105,
+          "end": 120,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 120,
+          "end": 139,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 139,
+          "end": 146,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 146,
+          "end": 151,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 151,
+          "end": 168,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 168,
+          "end": 188,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 188,
+          "end": 202,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 202,
+          "end": 216,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 216,
+          "end": 230,
+          "structure": "OTHER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 230,
+          "end": 245,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 245,
+          "end": 260,
+          "structure": "SOCIAL",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        }
+      ]
+    },
+    {
+      "mail_id": "m3",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": "duplicate-a",
+      "subject": "合成件名3",
+      "text": "すみません。契約を取り消します。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n\n開発の件、対応をお願いします。\n14日の予定は変更しません。\n金額が一致する場合に限ります。\n開発担当へ確認を依頼します。\n予算121円を超える場合は保留です。\n署名：開発部\n*****\n免責：開発部からの自動送信です。\n緊急時は内線303に連絡してください。\n14時までお待ちください。\n開発の変更は取り消します。\n配信停止に関するお知らせ。\nこの条件では対応できません。\nいつもありがとうございます。",
+      "spans": [
+        {
+          "start": 0,
+          "end": 16,
+          "structure": "SOCIAL",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "APOLOGY",
+            "CANCELLATION"
+          ],
+          "quote_depth": 1
+        },
+        {
+          "start": 16,
+          "end": 25,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 25,
+          "end": 34,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 34,
+          "end": 45,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 45,
+          "end": 56,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 56,
+          "end": 66,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 66,
+          "end": 82,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 82,
+          "end": 97,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 97,
+          "end": 113,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 113,
+          "end": 128,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 128,
+          "end": 147,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 147,
+          "end": 154,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 154,
+          "end": 160,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 160,
+          "end": 177,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 177,
+          "end": 197,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 197,
+          "end": 211,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 211,
+          "end": 225,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 225,
+          "end": 239,
+          "structure": "OTHER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 239,
+          "end": 254,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 254,
+          "end": 269,
+          "structure": "SOCIAL",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        }
+      ]
+    },
+    {
+      "mail_id": "m4",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": "duplicate-a",
+      "subject": "合成件名4",
+      "text": "日時は１２月５日、金額は100円を条件に依頼します。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n\n経理の件、承認します。\n15日の予定は変更しません。\n費用に変更がない場合に限ります。\n経理担当へ確認を依頼します。\n予算128円を超える場合は保留です。\n署名：経理部\n---\n免責：経理部からの自動送信です。\n緊急時は内線304に連絡してください。\n15時までお待ちください。\n経理の変更は取り消します。\n配信停止に関するお知らせ。\nこの条件では対応できません。\nいつもありがとうございます。",
+      "spans": [
+        {
+          "start": 0,
+          "end": 26,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "REQUEST",
+            "CONDITION"
+          ],
+          "quote_depth": 0
+        },
+        {
+          "start": 26,
+          "end": 35,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 35,
+          "end": 44,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 44,
+          "end": 55,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 55,
+          "end": 66,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 66,
+          "end": 76,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 76,
+          "end": 88,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 88,
+          "end": 103,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 103,
+          "end": 120,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 120,
+          "end": 135,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 135,
+          "end": 154,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 154,
+          "end": 161,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 161,
+          "end": 165,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 165,
+          "end": 182,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 182,
+          "end": 202,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 202,
+          "end": 216,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 216,
+          "end": 230,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 230,
+          "end": 244,
+          "structure": "OTHER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 244,
+          "end": 259,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 259,
+          "end": 274,
+          "structure": "SOCIAL",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        }
+      ]
+    },
+    {
+      "mail_id": "m5",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "合成件名5",
+      "text": "お世話になります。期限までに対応します。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n---\r\n\n物流の件、進めてください。\n16日の予定は変更しません。\n先方の確認が取れた場合に限ります。\n物流担当へ確認を依頼します。\n予算135円を超える場合は保留です。\n署名：物流部\n====\n免責：物流部からの自動送信です。\n緊急時は内線305に連絡してください。\n16時までお待ちください。\n物流の変更は取り消します。\n配信停止に関するお知らせ。\nこの条件では対応できません。\nいつもありがとうございます。",
+      "spans": [
+        {
+          "start": 0,
+          "end": 20,
+          "structure": "SOCIAL",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "GREETING",
+            "COMMITMENT"
+          ],
+          "quote_depth": 1
+        },
+        {
+          "start": 20,
+          "end": 29,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 29,
+          "end": 38,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 38,
+          "end": 49,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 49,
+          "end": 60,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 60,
+          "end": 70,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 70,
+          "end": 75,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "CONDITION"
+          ],
+          "quote_depth": 0
+        },
+        {
+          "start": 75,
+          "end": 89,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 89,
+          "end": 104,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 104,
+          "end": 122,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 122,
+          "end": 137,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 137,
+          "end": 156,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 156,
+          "end": 163,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 163,
+          "end": 168,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 168,
+          "end": 185,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 185,
+          "end": 205,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 205,
+          "end": 219,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 219,
+          "end": 233,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 233,
+          "end": 247,
+          "structure": "OTHER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 247,
+          "end": 262,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 262,
+          "end": 277,
+          "structure": "SOCIAL",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        }
+      ]
+    },
+    {
+      "mail_id": "m6",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "合成件名6",
+      "text": "From: test@example.invalid\r\n\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n\n保守の件、了解いたしました。\n17日の予定は変更しません。\n納期を守れる場合に限ります。\n保守担当へ確認を依頼します。\n予算142円を超える場合は保留です。\n署名：保守部\n____\n免責：保守部からの自動送信です。\n緊急時は内線306に連絡してください。\n17時までお待ちください。\n保守の変更は取り消します。\n配信停止に関するお知らせ。\nこの条件では対応できません。\nいつもありがとうございます。",
+      "spans": [
+        {
+          "start": 0,
+          "end": 28,
+          "structure": "HEADER",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": null,
+          "quote_depth": 0
+        },
+        {
+          "start": 28,
+          "end": 37,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 37,
+          "end": 46,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 46,
+          "end": 57,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 57,
+          "end": 68,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 68,
+          "end": 78,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 78,
+          "end": 93,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 93,
+          "end": 108,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 108,
+          "end": 123,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 123,
+          "end": 138,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 138,
+          "end": 157,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 157,
+          "end": 164,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 164,
+          "end": 169,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 169,
+          "end": 186,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 186,
+          "end": 206,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 206,
+          "end": 220,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 220,
+          "end": 234,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 234,
+          "end": 248,
+          "structure": "OTHER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 248,
+          "end": 263,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 263,
+          "end": 278,
+          "structure": "SOCIAL",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        }
+      ]
+    },
+    {
+      "mail_id": "m7",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "合成件名7",
+      "text": "返信を確認しました。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n\n品質の件、対応をお願いします。\n18日の予定は変更しません。\n金額が一致する場合に限ります。\n品質担当へ確認を依頼します。\n予算149円を超える場合は保留です。\n署名：品質部\n*****\n免責：品質部からの自動送信です。\n緊急時は内線307に連絡してください。\n18時までお待ちください。\n品質の変更は取り消します。\n配信停止に関するお知らせ。\nこの条件では対応できません。\nいつもありがとうございます。",
+      "spans": [
+        {
+          "start": 0,
+          "end": 10,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "ANSWER"
+          ],
+          "quote_depth": 1
+        },
+        {
+          "start": 10,
+          "end": 19,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 19,
+          "end": 28,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 28,
+          "end": 39,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 39,
+          "end": 50,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 50,
+          "end": 60,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 60,
+          "end": 76,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 76,
+          "end": 91,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 91,
+          "end": 107,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 107,
+          "end": 122,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 122,
+          "end": 141,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 141,
+          "end": 148,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 148,
+          "end": 154,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 154,
+          "end": 171,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 171,
+          "end": 191,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 191,
+          "end": 205,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 205,
+          "end": 219,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 219,
+          "end": 233,
+          "structure": "OTHER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 233,
+          "end": 248,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 248,
+          "end": 263,
+          "structure": "SOCIAL",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        }
+      ]
+    },
+    {
+      "mail_id": "m8",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "合成件名8",
+      "text": "連絡事項を報告します。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n\n営業の件、承認します。\n19日の予定は変更しません。\n費用に変更がない場合に限ります。\n営業担当へ確認を依頼します。\n予算156円を超える場合は保留です。\n署名：営業部\n---\n免責：営業部からの自動送信です。\n緊急時は内線308に連絡してください。\n19時までお待ちください。\n営業の変更は取り消します。\n配信停止に関するお知らせ。\nこの条件では対応できません。\nいつもありがとうございます。",
+      "spans": [
+        {
+          "start": 0,
+          "end": 11,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "REPORT"
+          ],
+          "quote_depth": 0
+        },
+        {
+          "start": 11,
+          "end": 20,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 20,
+          "end": 29,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 29,
+          "end": 40,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 40,
+          "end": 51,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 51,
+          "end": 61,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 61,
+          "end": 73,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 73,
+          "end": 88,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 88,
+          "end": 105,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 105,
+          "end": 120,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 120,
+          "end": 139,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 139,
+          "end": 146,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 146,
+          "end": 150,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 150,
+          "end": 167,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 167,
+          "end": 187,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 187,
+          "end": 201,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 201,
+          "end": 215,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 215,
+          "end": 229,
+          "structure": "OTHER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 229,
+          "end": 244,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 244,
+          "end": 259,
+          "structure": "SOCIAL",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        }
+      ]
+    },
+    {
+      "mail_id": "m9",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "合成件名9",
+      "text": "é の内容を訂正します。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n\n調達の件、進めてください。\n20日の予定は変更しません。\n先方の確認が取れた場合に限ります。\n調達担当へ確認を依頼します。\n予算163円を超える場合は保留です。\n署名：調達部\n====\n免責：調達部からの自動送信です。\n緊急時は内線309に連絡してください。\n20時までお待ちください。\n調達の変更は取り消します。\n配信停止に関するお知らせ。\nこの条件では対応できません。\nいつもありがとうございます。",
+      "spans": [
+        {
+          "start": 0,
+          "end": 13,
+          "structure": "OTHER",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "CORRECTION"
+          ],
+          "quote_depth": 1
+        },
+        {
+          "start": 13,
+          "end": 22,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 22,
+          "end": 31,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 31,
+          "end": 42,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 42,
+          "end": 53,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 53,
+          "end": 63,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 63,
+          "end": 77,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 77,
+          "end": 92,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 92,
+          "end": 110,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 110,
+          "end": 125,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 125,
+          "end": 144,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 144,
+          "end": 151,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 151,
+          "end": 156,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 156,
+          "end": 173,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 173,
+          "end": 193,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 193,
+          "end": 207,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 207,
+          "end": 221,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 221,
+          "end": 235,
+          "structure": "OTHER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 235,
+          "end": 250,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 250,
+          "end": 265,
+          "structure": "SOCIAL",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        }
+      ]
+    },
+    {
+      "mail_id": "m10",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "合成 10",
+      "text": "承認します。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n\r\n追記10は必要です。\n企画の件、了解いたしました。\n21日の予定は変更しません。\n納期を守れる場合に限ります。\n企画担当へ確認を依頼します。\n予算170円を超える場合は保留です。\n署名：企画部\n____\n免責：企画部からの自動送信です。\n緊急時は内線310に連絡してください。\n21時までお待ちください。\n企画の変更は取り消します。\n配信停止に関するお知らせ。\nこの条件では対応できません。\nいつもありがとうございます。",
+      "spans": [
+        {
+          "start": 0,
+          "end": 6,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "APPROVAL"
+          ],
+          "quote_depth": 0
+        },
+        {
+          "start": 6,
+          "end": 15,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 15,
+          "end": 24,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 24,
+          "end": 35,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 35,
+          "end": 46,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 46,
+          "end": 56,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 56,
+          "end": 68,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [
+            "REQUEST"
+          ],
+          "quote_depth": 1
+        },
+        {
+          "start": 68,
+          "end": 83,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 83,
+          "end": 98,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 98,
+          "end": 113,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 113,
+          "end": 128,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 128,
+          "end": 147,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 147,
+          "end": 154,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 154,
+          "end": 159,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 159,
+          "end": 176,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 176,
+          "end": 196,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 196,
+          "end": 210,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 210,
+          "end": 224,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 224,
+          "end": 238,
+          "structure": "OTHER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 238,
+          "end": 253,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 253,
+          "end": 268,
+          "structure": "SOCIAL",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        }
+      ]
+    },
+    {
+      "mail_id": "m11",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "合成 11",
+      "text": "了解です。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n\r\n追記11は必要です。\n開発の件、対応をお願いします。\n22日の予定は変更しません。\n金額が一致する場合に限ります。\n開発担当へ確認を依頼します。\n予算177円を超える場合は保留です。\n署名：開発部\n*****\n免責：開発部からの自動送信です。\n緊急時は内線311に連絡してください。\n22時までお待ちください。\n開発の変更は取り消します。\n配信停止に関するお知らせ。\nこの条件では対応できません。\nいつもありがとうございます。",
+      "spans": [
+        {
+          "start": 0,
+          "end": 5,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "ACKNOWLEDGEMENT"
+          ],
+          "quote_depth": 1
+        },
+        {
+          "start": 5,
+          "end": 14,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 14,
+          "end": 23,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 23,
+          "end": 34,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 34,
+          "end": 45,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 45,
+          "end": 55,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 55,
+          "end": 67,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [
+            "REQUEST"
+          ],
+          "quote_depth": 1
+        },
+        {
+          "start": 67,
+          "end": 83,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 83,
+          "end": 98,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 98,
+          "end": 114,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 114,
+          "end": 129,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 129,
+          "end": 148,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 148,
+          "end": 155,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 155,
+          "end": 161,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 161,
+          "end": 178,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 178,
+          "end": 198,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 198,
+          "end": 212,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 212,
+          "end": 226,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 226,
+          "end": 240,
+          "structure": "OTHER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 240,
+          "end": 255,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 255,
+          "end": 270,
+          "structure": "SOCIAL",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        }
+      ]
+    },
+    {
+      "mail_id": "m12",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "合成 12",
+      "text": "いいえ、拒否します。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n\r\n追記12は必要です。\n経理の件、承認します。\n23日の予定は変更しません。\n費用に変更がない場合に限ります。\n経理担当へ確認を依頼します。\n予算184円を超える場合は保留です。\n署名：経理部\n---\n免責：経理部からの自動送信です。\n緊急時は内線312に連絡してください。\n23時までお待ちください。\n経理の変更は取り消します。\n配信停止に関するお知らせ。\nこの条件では対応できません。\nいつもありがとうございます。",
+      "spans": [
+        {
+          "start": 0,
+          "end": 10,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "REJECTION"
+          ],
+          "quote_depth": 0
+        },
+        {
+          "start": 10,
+          "end": 19,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 19,
+          "end": 28,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 28,
+          "end": 39,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 39,
+          "end": 50,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 50,
+          "end": 60,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 60,
+          "end": 72,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [
+            "REQUEST"
+          ],
+          "quote_depth": 1
+        },
+        {
+          "start": 72,
+          "end": 84,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 84,
+          "end": 99,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 99,
+          "end": 116,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 116,
+          "end": 131,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 131,
+          "end": 150,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 150,
+          "end": 157,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 157,
+          "end": 161,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 161,
+          "end": 178,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 178,
+          "end": 198,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 198,
+          "end": 212,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 212,
+          "end": 226,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 226,
+          "end": 240,
+          "structure": "OTHER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 240,
+          "end": 255,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 255,
+          "end": 270,
+          "structure": "SOCIAL",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        }
+      ]
+    },
+    {
+      "mail_id": "m13",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "合成 13",
+      "text": "すみません。契約を取り消します。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n\r\n追記13は必要です。\n物流の件、進めてください。\n24日の予定は変更しません。\n先方の確認が取れた場合に限ります。\n物流担当へ確認を依頼します。\n予算191円を超える場合は保留です。\n署名：物流部\n====\n免責：物流部からの自動送信です。\n緊急時は内線313に連絡してください。\n24時までお待ちください。\n物流の変更は取り消します。\n配信停止に関するお知らせ。\nこの条件では対応できません。\nいつもありがとうございます。",
+      "spans": [
+        {
+          "start": 0,
+          "end": 16,
+          "structure": "SOCIAL",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "APOLOGY",
+            "CANCELLATION"
+          ],
+          "quote_depth": 1
+        },
+        {
+          "start": 16,
+          "end": 25,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 25,
+          "end": 34,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 34,
+          "end": 45,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 45,
+          "end": 56,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 56,
+          "end": 66,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 66,
+          "end": 78,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [
+            "REQUEST"
+          ],
+          "quote_depth": 1
+        },
+        {
+          "start": 78,
+          "end": 92,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 92,
+          "end": 107,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 107,
+          "end": 125,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 125,
+          "end": 140,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 140,
+          "end": 159,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 159,
+          "end": 166,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 166,
+          "end": 171,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 171,
+          "end": 188,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 188,
+          "end": 208,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 208,
+          "end": 222,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 222,
+          "end": 236,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 236,
+          "end": 250,
+          "structure": "OTHER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 250,
+          "end": 265,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 265,
+          "end": 280,
+          "structure": "SOCIAL",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        }
+      ]
+    },
+    {
+      "mail_id": "m14",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "合成 14",
+      "text": "日時は１２月５日、金額は100円を条件に依頼します。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n\r\n追記14は必要です。\n保守の件、了解いたしました。\n25日の予定は変更しません。\n納期を守れる場合に限ります。\n保守担当へ確認を依頼します。\n予算198円を超える場合は保留です。\n署名：保守部\n____\n免責：保守部からの自動送信です。\n緊急時は内線314に連絡してください。\n25時までお待ちください。\n保守の変更は取り消します。\n配信停止に関するお知らせ。\nこの条件では対応できません。\nいつもありがとうございます。",
+      "spans": [
+        {
+          "start": 0,
+          "end": 26,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "REQUEST",
+            "CONDITION"
+          ],
+          "quote_depth": 0
+        },
+        {
+          "start": 26,
+          "end": 35,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 35,
+          "end": 44,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 44,
+          "end": 55,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 55,
+          "end": 66,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 66,
+          "end": 76,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 76,
+          "end": 88,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [
+            "REQUEST"
+          ],
+          "quote_depth": 1
+        },
+        {
+          "start": 88,
+          "end": 103,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 103,
+          "end": 118,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 118,
+          "end": 133,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 133,
+          "end": 148,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 148,
+          "end": 167,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 167,
+          "end": 174,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 174,
+          "end": 179,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 179,
+          "end": 196,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 196,
+          "end": 216,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 216,
+          "end": 230,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 230,
+          "end": 244,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 244,
+          "end": 258,
+          "structure": "OTHER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 258,
+          "end": 273,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 273,
+          "end": 288,
+          "structure": "SOCIAL",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        }
+      ]
+    },
+    {
+      "mail_id": "m15",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "合成 15",
+      "text": "お世話になります。期限までに対応します。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n---\r\n\r\n追記15は必要です。\r\n> 引用を確認しました。\n品質の件、対応をお願いします。\n26日の予定は変更しません。\n金額が一致する場合に限ります。\n品質担当へ確認を依頼します。\n予算205円を超える場合は保留です。\n署名：品質部\n*****\n免責：品質部からの自動送信です。\n緊急時は内線315に連絡してください。\n26時までお待ちください。\n品質の変更は取り消します。\n配信停止に関するお知らせ。\nこの条件では対応できません。\nいつもありがとうございます。",
+      "spans": [
+        {
+          "start": 0,
+          "end": 20,
+          "structure": "SOCIAL",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "GREETING",
+            "COMMITMENT"
+          ],
+          "quote_depth": 1
+        },
+        {
+          "start": 20,
+          "end": 29,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 29,
+          "end": 38,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 38,
+          "end": 49,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 49,
+          "end": 60,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 60,
+          "end": 70,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 70,
+          "end": 75,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "CONDITION"
+          ],
+          "quote_depth": 0
+        },
+        {
+          "start": 75,
+          "end": 87,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [
+            "REQUEST"
+          ],
+          "quote_depth": 1
+        },
+        {
+          "start": 87,
+          "end": 101,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [
+            "ACKNOWLEDGEMENT"
+          ],
+          "quote_depth": 1
+        },
+        {
+          "start": 101,
+          "end": 117,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 117,
+          "end": 132,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 132,
+          "end": 148,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 148,
+          "end": 163,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 163,
+          "end": 182,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 182,
+          "end": 189,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 189,
+          "end": 195,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 195,
+          "end": 212,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 212,
+          "end": 232,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 232,
+          "end": 246,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 246,
+          "end": 260,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 260,
+          "end": 274,
+          "structure": "OTHER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 274,
+          "end": 289,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 289,
+          "end": 304,
+          "structure": "SOCIAL",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        }
+      ]
+    }
+  ]
+}
