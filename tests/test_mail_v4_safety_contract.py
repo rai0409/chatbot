@@ -345,3 +345,22 @@ def test_segment_failure_export_boundaries(segment_error, tmp_path):
     mail._write_csv(output, result.segments, ["text"])
     with output.open(encoding="utf-8-sig", newline="") as stream:
         assert list(csv.DictReader(stream)) == [{"text": "'" + body}]
+
+
+def test_embedding_warm_failure_preserves_text():
+    warmed = []
+
+    def warm(texts):
+        warmed.extend(texts)
+        raise RuntimeError("synthetic embedding failure")
+
+    model = SimpleNamespace(feature_set="v4", emb=None, warm=warm,
+                            predict=lambda *a, **kw: pytest.fail("predict called after warm failure"))
+    raw = mail.RawMail("one", "synthetic", mail.Meta(), "AB-01 は未承認。", "eml")
+    result = mail.process([raw], model=model, profile=mail.PROFILES["training"], threshold=0.5,
+                          offline=True, smooth=0, sentence_split=True, match_threshold=0.8)
+    message, = result.messages
+    assert warmed == [raw.body]
+    assert message.text == raw.body and message.status == "noise_failed"
+    assert message.n_removed == message.n_flagged == 0 and result.removed == []
+    assert any(row["stage"] == "embed" and row["error"] == "RuntimeError" for row in result.failures)

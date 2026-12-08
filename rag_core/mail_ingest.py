@@ -3815,7 +3815,7 @@ def process(raws: Sequence[RawMail], *, model: NoiseModel | None, profile: Profi
         feats_by = _run_features(todo, stats, model.feature_set, jobs, failures)
         try:
             model.warm([ln.text for r, lines, *_ in todo if r.key in feats_by for ln in lines])
-        except Exception as e:      # このバッチの分類を中止し、本文を保持する
+        except Exception as e:  # noqa: BLE001 - Preserve mail content on embedding failure.
             failures.append(_error_row("（まとめた埋め込み）", "embed", e))
             for r, lines, *_ in todo:
                 decisions[r.key] = keep_all(lines, set())
