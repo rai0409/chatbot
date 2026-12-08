@@ -26,6 +26,14 @@ class OcrRequired(ValueError):
     """The PDF has pages without a text layer and no OCR ran."""
 
 
+class _PdfRows(list):
+    """Canonical rows with file-level diagnostics retained by worker IPC."""
+
+    def __init__(self, rows, pages):
+        super().__init__(rows)
+        self.low_text_pages_without_ocr = sorted(set(pages))
+
+
 def ocr_mode() -> bool:
     """Whether to OCR pages without text (INGEST_PDF_OCR)."""
     mode = str(os.getenv("INGEST_PDF_OCR", "") or "auto").strip().lower()
@@ -84,5 +92,6 @@ def convert_pdf(
     source_doc: str | None = None,
     doc_type: str | None = None,
 ) -> List[Dict]:
-    rows, _report = convert_pdf_with_report(path, tenant_id=tenant_id, source_doc=source_doc, doc_type=doc_type)
-    return rows
+    rows, report = convert_pdf_with_report(path, tenant_id=tenant_id, source_doc=source_doc, doc_type=doc_type)
+    pages = report.get("pages_low_text_without_ocr")
+    return _PdfRows(rows, pages) if pages else rows

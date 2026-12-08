@@ -82,6 +82,11 @@ export function ResultView({ outcome, label }: { outcome: Outcome | null; label:
           {ji.common.done}
         </p>
       )}
+      {Array.isArray(res?.files) && res.files.map((file) => {
+        const pages = file?.low_text_pages_without_ocr;
+        if (typeof file?.file !== "string" || !Array.isArray(pages) || !pages.length) return null;
+        return <p key={file.file}>{file.file}　ページ{pages.join("・")}：低テキストと判定されましたが、OCRは実施されていません。</p>;
+      })}
       {res && (
         <details>
           <summary>{ji.common.details}</summary>

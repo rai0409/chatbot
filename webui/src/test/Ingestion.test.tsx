@@ -88,7 +88,7 @@ describe("the ingestion page: documents", () => {
     const mock = routes({
       "GET /admin/ingestion/jobs": { jobs: [] },
       "PUT /admin/ingestion/upload": UPLOAD_RESULT,
-      "POST /admin/ingestion/raw-documents": { status: "ok", ok: true, mode: "dry_run" },
+      "POST /admin/ingestion/raw-documents": { status: "ok", ok: true, mode: "dry_run", files: [{ file: "manual.pdf", low_text_pages_without_ocr: [3, 7] }] },
     });
     const { container } = render(<IngestionPage />);
     await screen.findByText(/ジョブはありません/);
@@ -105,6 +105,7 @@ describe("the ingestion page: documents", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "検証／取込を実行" }));
     await screen.findByRole("region", { name: "検証／取込の結果" });
+    expect(await screen.findByText(/manual\.pdf\s+ページ3・7：低テキスト/)).toBeVisible();
     expect(call(mock, "POST /admin/ingestion/raw-documents")!.body).toEqual({
       inputs: [UPLOAD_RESULT.path],
       expected_tenant: "tenant_a",

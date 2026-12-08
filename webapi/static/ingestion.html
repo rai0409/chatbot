@@ -159,6 +159,13 @@
       (problem ? '<div class="msg ng">' + esc(typeof problem === "string" ? problem : JSON.stringify(problem)) + "</div>"
         : (res && (res.status === "succeeded" || res.status === "completed" || res.ok) ? '<div class="msg ok">完了しました。</div>' : "")) +
       "<details><summary>詳細（JSON）</summary><pre></pre></details>";
+    if (Array.isArray(res && res.files)) res.files.forEach(function (file) {
+      var pages = file && file.low_text_pages_without_ocr;
+      if (!Array.isArray(pages) || !pages.length) return;
+      var note = document.createElement("p");
+      note.textContent = file.file + "　ページ" + pages.join("・") + "：低テキストと判定されましたが、OCRは実施されていません。";
+      el.insertBefore(note, el.querySelector("details"));
+    });
     el.querySelector("pre").textContent = JSON.stringify(res, null, 2);
   }
 
