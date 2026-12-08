@@ -48,6 +48,7 @@ jobs:
             # Same set as the Docker image (Sudachi, Redis/Postgres, Qdrant), so their tests run too.
             python -m pip install -r requirements.txt -r requirements-pdf.txt -r requirements-ja.txt -r requirements-state.txt -r requirements-qdrant.txt -r requirements-anthropic.txt pytest -c constraints/linux-py312.txt
           fi
+          bash tools/verify_all.sh --install-mail-deps python
 
       - name: Product readiness smoke
         id: product_readiness
@@ -94,6 +95,8 @@ jobs:
           # --disable-pip is valid because every requirement is pinned with hashes.
           python -m pip_audit --require-hashes --disable-pip -r requirements.lock.txt $IGNORES
           python -m pip_audit --require-hashes --disable-pip -r requirements-embedding.lock.txt $IGNORES
+          python -m pip_audit --require-hashes --disable-pip -r requirements-mail-eval.lock.txt $IGNORES
+          python -m pip_audit --require-hashes --disable-pip -r requirements-mail-torch.lock.txt $IGNORES
 
       - name: Security static check (bandit, product code, medium or higher)
         id: bandit

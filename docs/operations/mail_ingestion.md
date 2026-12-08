@@ -179,3 +179,13 @@ staging-backend connectivity and authorization are verified on the target host.
   (time and memory limited, secrets removed). `--in-process` (CLI) / `isolate=False` (function) is for debugging only.
 * The mail state store is node-local files. With `INGESTION_REGISTRY_BACKEND=postgres` it is NOT shared: run mail
   ingestion on one node only. A warning is logged at startup and on first use.
+
+### Mail preprocessing v4
+
+本番の canonical 変換はモデルなしで実行する。新規レコードの parser は
+`mail-ingest-v4`、既存の `mail-ingest-v2` も private mail として扱う。
+CLI の CSV 出力先は従来どおり。`messages.csv` の `n_flagged` は本文を保持した印の件数で、
+`removed.csv` の `action=flag` は本文を保持し、`action=remove` は除去を表す。
+学習済みモデルを使う evidence のノイズ判定は KEEP / FLAG に限る。引用照合は別の構造処理である。
+training での削除には offline CLI に同じモデル・profile 用の独立校正 policy を指定する。
+外部に保管した SHA256SUMS と照合してモデルを開く。v2 モデルと形態素情報を使ったモデルは読み込めない。

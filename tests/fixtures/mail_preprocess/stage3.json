@@ -1,0 +1,1183 @@
+{
+  "schema_version": 1,
+  "dataset_id": "stage3-synthetic",
+  "dataset_kind": "synthetic",
+  "annotation_policy_version": "stage2-1",
+  "records": [
+    {
+      "mail_id": "m0",
+      "corpus_id": "synthetic",
+      "sender_group_id": "sender-a",
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "合成件名0",
+      "text": "承認します。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n",
+      "spans": [
+        {
+          "start": 0,
+          "end": 6,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "APPROVAL"
+          ],
+          "quote_depth": 0
+        },
+        {
+          "start": 6,
+          "end": 15,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 15,
+          "end": 24,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 24,
+          "end": 35,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 35,
+          "end": 46,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 46,
+          "end": 56,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        }
+      ]
+    },
+    {
+      "mail_id": "m1",
+      "corpus_id": "synthetic",
+      "sender_group_id": "sender-a",
+      "thread_group_id": "thread-a",
+      "duplicate_group_id": null,
+      "subject": "合成件名1",
+      "text": "了解です。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n",
+      "spans": [
+        {
+          "start": 0,
+          "end": 5,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "ACKNOWLEDGEMENT"
+          ],
+          "quote_depth": 1
+        },
+        {
+          "start": 5,
+          "end": 14,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 14,
+          "end": 23,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 23,
+          "end": 34,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 34,
+          "end": 45,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 45,
+          "end": 55,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        }
+      ]
+    },
+    {
+      "mail_id": "m2",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": "thread-a",
+      "duplicate_group_id": null,
+      "subject": "合成件名2",
+      "text": "いいえ、拒否します。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n",
+      "spans": [
+        {
+          "start": 0,
+          "end": 10,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "REJECTION"
+          ],
+          "quote_depth": 0
+        },
+        {
+          "start": 10,
+          "end": 19,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 19,
+          "end": 28,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 28,
+          "end": 39,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 39,
+          "end": 50,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 50,
+          "end": 60,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        }
+      ]
+    },
+    {
+      "mail_id": "m3",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": "duplicate-a",
+      "subject": "合成件名3",
+      "text": "すみません。契約を取り消します。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n",
+      "spans": [
+        {
+          "start": 0,
+          "end": 16,
+          "structure": "SOCIAL",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "APOLOGY",
+            "CANCELLATION"
+          ],
+          "quote_depth": 1
+        },
+        {
+          "start": 16,
+          "end": 25,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 25,
+          "end": 34,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 34,
+          "end": 45,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 45,
+          "end": 56,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 56,
+          "end": 66,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        }
+      ]
+    },
+    {
+      "mail_id": "m4",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": "duplicate-a",
+      "subject": "合成件名4",
+      "text": "日時は１２月５日、金額は100円を条件に依頼します。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n",
+      "spans": [
+        {
+          "start": 0,
+          "end": 26,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "REQUEST",
+            "CONDITION"
+          ],
+          "quote_depth": 0
+        },
+        {
+          "start": 26,
+          "end": 35,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 35,
+          "end": 44,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 44,
+          "end": 55,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 55,
+          "end": 66,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 66,
+          "end": 76,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        }
+      ]
+    },
+    {
+      "mail_id": "m5",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "合成件名5",
+      "text": "お世話になります。期限までに対応します。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n---\r\n",
+      "spans": [
+        {
+          "start": 0,
+          "end": 20,
+          "structure": "SOCIAL",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "GREETING",
+            "COMMITMENT"
+          ],
+          "quote_depth": 1
+        },
+        {
+          "start": 20,
+          "end": 29,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 29,
+          "end": 38,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 38,
+          "end": 49,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 49,
+          "end": 60,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 60,
+          "end": 70,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 70,
+          "end": 75,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "CONDITION"
+          ],
+          "quote_depth": 0
+        }
+      ]
+    },
+    {
+      "mail_id": "m6",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "合成件名6",
+      "text": "From: test@example.invalid\r\n\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n",
+      "spans": [
+        {
+          "start": 0,
+          "end": 28,
+          "structure": "HEADER",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": null,
+          "quote_depth": 0
+        },
+        {
+          "start": 28,
+          "end": 37,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 37,
+          "end": 46,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 46,
+          "end": 57,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 57,
+          "end": 68,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 68,
+          "end": 78,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        }
+      ]
+    },
+    {
+      "mail_id": "m7",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "合成件名7",
+      "text": "返信を確認しました。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n",
+      "spans": [
+        {
+          "start": 0,
+          "end": 10,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "ANSWER"
+          ],
+          "quote_depth": 1
+        },
+        {
+          "start": 10,
+          "end": 19,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 19,
+          "end": 28,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 28,
+          "end": 39,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 39,
+          "end": 50,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 50,
+          "end": 60,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        }
+      ]
+    },
+    {
+      "mail_id": "m8",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "合成件名8",
+      "text": "連絡事項を報告します。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n",
+      "spans": [
+        {
+          "start": 0,
+          "end": 11,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "REPORT"
+          ],
+          "quote_depth": 0
+        },
+        {
+          "start": 11,
+          "end": 20,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 20,
+          "end": 29,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 29,
+          "end": 40,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 40,
+          "end": 51,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 51,
+          "end": 61,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        }
+      ]
+    },
+    {
+      "mail_id": "m9",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "合成件名9",
+      "text": "é の内容を訂正します。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n",
+      "spans": [
+        {
+          "start": 0,
+          "end": 13,
+          "structure": "OTHER",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "CORRECTION"
+          ],
+          "quote_depth": 1
+        },
+        {
+          "start": 13,
+          "end": 22,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 22,
+          "end": 31,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 31,
+          "end": 42,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 42,
+          "end": 53,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 53,
+          "end": 63,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        }
+      ]
+    },
+    {
+      "mail_id": "m10",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "合成 10",
+      "text": "承認します。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n\r\n追記10は必要です。",
+      "spans": [
+        {
+          "start": 0,
+          "end": 6,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "APPROVAL"
+          ],
+          "quote_depth": 0
+        },
+        {
+          "start": 6,
+          "end": 15,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 15,
+          "end": 24,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 24,
+          "end": 35,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 35,
+          "end": 46,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 46,
+          "end": 56,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 56,
+          "end": 68,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [
+            "REQUEST"
+          ],
+          "quote_depth": 1
+        }
+      ]
+    },
+    {
+      "mail_id": "m11",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "合成 11",
+      "text": "了解です。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n\r\n追記11は必要です。",
+      "spans": [
+        {
+          "start": 0,
+          "end": 5,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "ACKNOWLEDGEMENT"
+          ],
+          "quote_depth": 1
+        },
+        {
+          "start": 5,
+          "end": 14,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 14,
+          "end": 23,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 23,
+          "end": 34,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 34,
+          "end": 45,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 45,
+          "end": 55,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 55,
+          "end": 67,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [
+            "REQUEST"
+          ],
+          "quote_depth": 1
+        }
+      ]
+    },
+    {
+      "mail_id": "m12",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "合成 12",
+      "text": "いいえ、拒否します。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n\r\n追記12は必要です。",
+      "spans": [
+        {
+          "start": 0,
+          "end": 10,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "REJECTION"
+          ],
+          "quote_depth": 0
+        },
+        {
+          "start": 10,
+          "end": 19,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 19,
+          "end": 28,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 28,
+          "end": 39,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 39,
+          "end": 50,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 50,
+          "end": 60,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 60,
+          "end": 72,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [
+            "REQUEST"
+          ],
+          "quote_depth": 1
+        }
+      ]
+    },
+    {
+      "mail_id": "m13",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "合成 13",
+      "text": "すみません。契約を取り消します。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n\r\n追記13は必要です。",
+      "spans": [
+        {
+          "start": 0,
+          "end": 16,
+          "structure": "SOCIAL",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "APOLOGY",
+            "CANCELLATION"
+          ],
+          "quote_depth": 1
+        },
+        {
+          "start": 16,
+          "end": 25,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 25,
+          "end": 34,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 34,
+          "end": 45,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 45,
+          "end": 56,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 56,
+          "end": 66,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 66,
+          "end": 78,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [
+            "REQUEST"
+          ],
+          "quote_depth": 1
+        }
+      ]
+    },
+    {
+      "mail_id": "m14",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "合成 14",
+      "text": "日時は１２月５日、金額は100円を条件に依頼します。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n\r\n追記14は必要です。",
+      "spans": [
+        {
+          "start": 0,
+          "end": 26,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "REQUEST",
+            "CONDITION"
+          ],
+          "quote_depth": 0
+        },
+        {
+          "start": 26,
+          "end": 35,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 35,
+          "end": 44,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 44,
+          "end": 55,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 55,
+          "end": 66,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 66,
+          "end": 76,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 76,
+          "end": 88,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [
+            "REQUEST"
+          ],
+          "quote_depth": 1
+        }
+      ]
+    },
+    {
+      "mail_id": "m15",
+      "corpus_id": "synthetic",
+      "sender_group_id": null,
+      "thread_group_id": null,
+      "duplicate_group_id": null,
+      "subject": "合成 15",
+      "text": "お世話になります。期限までに対応します。\r\n --- \r\n署名：削除可能\r\n連絡先：内線123\r\n免責の扱いは未確認\r\n法的定型文です。\r\n---\r\n\r\n追記15は必要です。\r\n> 引用を確認しました。",
+      "spans": [
+        {
+          "start": 0,
+          "end": 20,
+          "structure": "SOCIAL",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "GREETING",
+            "COMMITMENT"
+          ],
+          "quote_depth": 1
+        },
+        {
+          "start": 20,
+          "end": 29,
+          "structure": "SEPARATOR",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 29,
+          "end": 38,
+          "structure": "SIGNATURE",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 38,
+          "end": 49,
+          "structure": "SIGNATURE",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 49,
+          "end": 60,
+          "structure": "LEGAL_FOOTER",
+          "retention": "UNKNOWN",
+          "importance": "UNKNOWN",
+          "speech_acts": null,
+          "quote_depth": null
+        },
+        {
+          "start": 60,
+          "end": 70,
+          "structure": "LEGAL_FOOTER",
+          "retention": "EXCLUDE",
+          "importance": "NORMAL",
+          "speech_acts": [],
+          "quote_depth": 0
+        },
+        {
+          "start": 70,
+          "end": 75,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "CRITICAL",
+          "speech_acts": [
+            "CONDITION"
+          ],
+          "quote_depth": 0
+        },
+        {
+          "start": 75,
+          "end": 87,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [
+            "REQUEST"
+          ],
+          "quote_depth": 1
+        },
+        {
+          "start": 87,
+          "end": 101,
+          "structure": "CONTENT",
+          "retention": "KEEP",
+          "importance": "NORMAL",
+          "speech_acts": [
+            "ACKNOWLEDGEMENT"
+          ],
+          "quote_depth": 1
+        }
+      ]
+    }
+  ]
+}

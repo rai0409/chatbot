@@ -207,7 +207,7 @@ def _canonical_rows(result: Any, tenant: str, source: Path, *, hasher: Any = Non
             "chunk_type": "mail_body",
             "chunk_role": "child",
             "parent_chunk_id": "",
-            "parser": "mail-ingest-v2",
+            "parser": mail.VERSION,
             "title": subject or doc,
             "section_path": [],
             "language": "ja",

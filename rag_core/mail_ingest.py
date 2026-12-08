@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""メールの取り込み・構造化・ノイズ除去・会話の流れ（chatbot の取り込み層の拡張。1 ファイルで完結）。
+"""メールの取り込み・構造化・ノイズ除去・会話の流れ（chatbot の取り込み層）。
 
 ■ 何をするか
 eml・CSV・Excel のメールから、
@@ -10,37 +10,21 @@ eml・CSV・Excel のメールから、
   4. スレッド（会話の木）を作り、誰から誰へ、どう進んだかを、時刻順の表にする（conversation.csv）
 msg は、eml に変換してから入れる（このモジュールは msg を読まない）。
 
-■ 行の分類
-従来の設計（行頻度・正規表現・位置・署名ゾーン・前後の行・文字 n-gram の LR を LightGBM に重ねる）を
-引き継ぎ、次を変えた。効果は `evaluate` で、同じ条件の改良前（--feature-set base）と比べる。
-  1. 実名の一覧（名字・地名の一覧）を使わない。名前らしさ・住所らしさは、形（パターン）で取る
-  2. 構造の特徴量（plus）: 引用の分割（下記）で分かる「何通目の過去メールか」「その 1 通の末尾からの距離」
-     「ヘッダの塊の中か」「引用の帰属行か」・名前らしい行・住所らしい行・パスワード・機械通知の語
-  3. 行の並びの平滑化: 署名・免責は連続した行の塊なので、ラベルの遷移確率（学習データから推定）で
-     前向き後向きアルゴリズムをかけ、孤立した 1 行の判定を周りに寄せる（重み 0 で無効）
-  4. 文単位の判定（任意）: 挨拶と本文が 1 行に同居する行で、挨拶の文だけを落とす
-  5. 用途の設定（profile）: training（学習データ用。規則に該当する行を強制削除）／
-     evidence（不正検知の証拠用。日時だけの行・お礼や詫びの行を、規則では消さない）
-  6. 評価の漏れを除く: 行頻度を「学習側のメールだけ」から作る unseen と、全件から作る batch を、
-     分けて測る。分割の単位は、送信者（既定）またはメール
-  7. モデルのファイルは、モデルのフォルダの外に保管した SHA-256 の一覧と照合し、照合したバイト列から読む
-     （joblib は pickle 形式のため。フォルダの中の一覧では差し替えを防げない）
-
-■ v2 の追加（学習データが少ない前提で、精度を優先。無駄な遅さは入れない）
-  8. 日本語の特徴量（--feature-set ja）: 文字の種類の割合・切り替わりの回数・文末の形（です・ます等）・全角半角の揺れ・
-     助詞の割合、Sudachi が入っていれば品詞の割合（名詞・固有名詞・助詞・助動詞・動詞・記号）。行ごとの値は
-     同じ行の再計算を避けるため、行の文字列ごとにキャッシュする
-  9. 埋め込みの重ね（--embed-model）: 小さな日本語の埋め込みモデル（cl-nagoya/ruri-v3-30m。Apache-2.0）で行を
-     ベクトルにし（学習しない。接頭辞は分類用の「トピック: 」）、その上の小さな MLP（非線形）の 9 クラスの確率を、
-     n-gram の LR と同じく、交差検証の予測（OOF）として LightGBM に重ねる。埋め込みは、正規化した行ごとに 1 回だけ
-     計算し、任意でファイルにキャッシュする（キーは SHA-256 で、行の文字列はファイルに書かない）
-  10. 行の並びのモデル（--seq）: BiGRU（双方向 GRU。非線形）が、1 通の行の並び全体を見て、LightGBM の確率を補正する
-     （LightGBM の対数確率に足す残差の形なので、学習が足りないときは LightGBM の判定に戻る）。前後平滑化の置き換え。
-     学習は torch、推論は numpy だけで行う（重みは npz。pickle を使わない）
-  11. 運用: 1 通ごとの失敗の隔離（failed.csv・messages.csv の status。分類に失敗したメールは、何も消さずに残す）、
-     特徴量を配列で持つ（メモリ）、--jobs で特徴量の計算を並列化、CSV の数式の無害化、
-     モデルに部品・ライブラリの版・Sudachi の有無・埋め込みモデルの識別値を記録し、run で食い違えば止める
-  採用は、evaluate で、同じ条件の改良前と比べて決める（本文の誤削除が増えず、再現率が上がるときだけ）。
+■ 行の分類（8 クラス: body・signature・salutation・boilerplate・quote_header・separator・greeting・password。
+  正解の旧ラベル sig・addr・disc・tmpl・qhdr・sep・greet・pw は、読み込み時に LEGACY_LABELS で付け替える）
+  特徴量（列名は「群.名前」）: frequency（行が何通・同じ送信者の何通に出るか）・position / signature_zone / part
+  （メール・引用ブロック・引用の分割で分かる 1 通の、どこにある行か）・pattern / header（表層の形。実名の一覧は使わない）・
+  text / layout / ja / morph（文字種・文体・予約済み品詞列。値は -1）・context（前後 2 行の主な値）・
+  stack.ngram（文字 1〜3 gram の TF-IDF ＋ LR の確率。交差検証の予測を重ねる）。
+  判定器は LightGBM（多クラス）。木の数は、内側の交差検証で R@10（本文誤削除を 100 通あたり 10 行に抑えたときの
+  再現率）を基準に本数を選ぶ。
+  判定（rag_core/noise_decision.py。形式に依存しない）: 同じ交差検証の確率から、消すしきい値（本文誤削除の予算
+  10 行／100 通）と、印を付けて残す帯（予算 30 行）を決めてモデルに保存する。連絡先・日時・挨拶・宛先継続・構造ヘッダを校正時に監査する。
+  特徴群・分類器・系列モデルの採否は、独立した実データ評価で決める。
+  用途（profile）: training（学習データ用）／ evidence（不正検知の証拠用。日時だけの行・お礼や詫びの行を規則では消さない）。
+  評価は train 内 OOF と独立 dev に限る。校正には別の calibration を使用する。
+  モデルは、フォルダの外に保管した SHA-256 の一覧と照合したバイト列から読み、列名がコードと合わなければ止まる。
+  運用: 1 通ごとの失敗の隔離（分類に失敗したメールは何も消さない）、--jobs で特徴量を並列計算、CSV の数式の無害化。
 
 ■ 日時
   時差の無い日時（CSV・本文のヘッダ）は、日本時間とみなして比べる（messages.csv の date_utc）。
@@ -53,14 +37,11 @@ msg は、eml に変換してから入れる（このモジュールは msg を�
               --model <モデルのフォルダ> --model-sums <別に保管した SHA256SUMS>
               [--profile evidence|training] [--col text=本文 --col from=差出人 ...]
          ノイズ除去なし（構造化・引用・スレッドだけ）: --model を付けずに --no-noise
-  精度優先の学習（推奨。評価で効果を確かめてから使う）:
-         python rag_core/mail_ingest.py train --gold-dir <ゴールドデータのフォルダ> --out <モデル> --feature-set ja
-              --embed-model <ruri-v3-30m のフォルダ> --seq
-         run には、同じ埋め込みモデルのフォルダを --embed-model で渡す（識別値が学習時と違えば止まる）
-  比較の評価: python rag_core/mail_ingest.py evaluate --gold-dir <ゴールドデータのフォルダ> --feature-sets plus ja
-              --embed-model <ruri-v3-30m のフォルダ> --seq --stats unseen
+  削除には training と独立校正済み --policy が必要。evidence は KEEP または FLAG。
+  印を付けた行は本文に残し、removed.csv に action=flag で出す。
 学習・評価・ノイズ除去には numpy・scikit-learn・lightgbm・joblib が要る（評価・学習のゴールドの読み込みには pandas・pyarrow も）。
-品詞の特徴量には sudachipy・sudachidict_core、埋め込みには sentence-transformers、--seq の学習には torch が要る
+CRF（train の既定。--no-crf で外す）の学習と、CRF を付けたモデルの判定には python-crfsuite が要る。
+品詞の列は固定値とする。埋め込みには sentence-transformers、--seq の学習には torch が要る
 （--seq のモデルの推論は numpy だけ）。埋め込みモデルは、インターネットに出ずに、ローカルのフォルダから読む。
 構造化・引用・スレッドだけなら、標準ライブラリだけで動く（xlsx は chatbot の読み込み器か openpyxl）。
 """
@@ -72,7 +53,9 @@ import csv
 import functools
 import hashlib
 import importlib
+import importlib.util
 import json
+import math
 import multiprocessing
 import os
 import re
@@ -90,9 +73,22 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Iterable, Sequence
 
-VERSION = "mail-ingest-v2"
+try:
+    from rag_core import noise_adapt as na
+    from rag_core import noise_decision as nd
+except ImportError:   # rag_core/mail_ingest.py をスクリプトとして実行したとき
+    import noise_adapt as na  # type: ignore[no-redef]
+    import noise_decision as nd  # type: ignore[no-redef]
+# 判定の値（"remove" など）は nd.REMOVE のように名前空間つきで使う（このモジュールの REMOVE は削除対象のラベルの一覧）
+DecisionPolicy, decide = nd.DecisionPolicy, nd.decide
+recall_at_budget, threshold_for_budget = nd.recall_at_budget, nd.threshold_for_budget
 
-LABELS = ("body", "sig", "addr", "disc", "qhdr", "sep", "tmpl", "greet", "pw")
+VERSION = "mail-ingest-v4"
+
+LABELS = ("body", "signature", "salutation", "boilerplate", "quote_header", "separator", "greeting", "password")
+# 旧ラベルを現行の行分類ラベルへ写像する。tmpl と disc は boilerplate にまとめる。
+LEGACY_LABELS = {"sig": "signature", "addr": "salutation", "disc": "boilerplate", "tmpl": "boilerplate",
+                 "qhdr": "quote_header", "sep": "separator", "greet": "greeting", "pw": "password"}
 REMOVE = LABELS[1:]
 LABEL_INDEX = {c: i for i, c in enumerate(LABELS)}
 
@@ -203,7 +199,7 @@ def split_lines(text: str) -> list[Line]:
             blanks += 1
             continue
         # 引用の深さは「>」「＞」だけで数える。行頭の「|」は表の罫線のことが多く、引用とみなすと表が引用として抜き出される
-        # （照合用のキー line_key では、「|」も落とす）
+        # 照合用のキー line_key では「|」も落とす
         m = RE_QUOTE_GT.match(s)
         depth = sum(m.group(0).count(c) for c in ">＞") if m else 0
         body = RE_QUOTE_GT.sub("", s).strip() if m else s
@@ -824,11 +820,11 @@ def unit_position(units: Sequence[Unit], n: int) -> dict[str, list[float]]:
             from_end[k] = float(len(content))
         for k in u.context_lines:
             ctx[k] = 1.0
-    return {"u_index": msg_index, "u_from_end": from_end, "u_rel_pos": rel, "u_in_hdr": in_hdr, "u_context": ctx}
+    return {"part.index": msg_index, "part.lines_to_end": from_end, "part.relative": rel, "part.in_header": in_hdr, "part.is_inline_context": ctx}
 
 
 # =============================================================================
-# 5. 行の特徴量
+# 5. 行の特徴量（列名は「群.名前」）
 # =============================================================================
 def _char_ratios(s: str) -> dict[str, float]:
     n = len(s) or 1
@@ -850,8 +846,8 @@ def _char_ratios(s: str) -> dict[str, float]:
             kana += 1
         else:
             sym += 1
-    return {"r_kanji": kanji / n, "r_kana": kana / n, "r_ascii": ascii_ / n,
-            "r_digit": digit / n, "r_symbol": sym / n, "r_space": space / n}
+    return {"text.kanji_ratio": kanji / n, "text.kana_ratio": kana / n, "text.latin_ratio": ascii_ / n,
+            "text.digit_ratio": digit / n, "text.symbol_ratio": sym / n, "text.space_ratio": space / n}
 
 
 def _starts_new_mail(lines: Sequence[Line], i: int) -> bool:
@@ -937,29 +933,61 @@ def _zone_spans(flag: Sequence[int]) -> list[tuple[int, int, int]]:
     return out
 
 
+_SHAPE_RULES = ((re.compile(r"[一-龥々〆ヵヶ]+"), "K"), (re.compile(r"[ァ-ヶー]+"), "T"),
+                (re.compile(r"[a-z]+"), "a"), (re.compile(r"0+"), "0"))
+PAIR_SEP = "\x1f"
+TAIL_LINES = 8          # 「メールの末尾」とみなす行数（corpus.tail_share）
+
+
+def shape_key(key: str) -> str:
+    """行の型（line_key の漢字・カタカナ・英字・数字の連続を 1 文字に畳む）。名前や番号が違う同じ型の行
+    （署名の氏名・電話の行、通知の定型の行）を同じものとして数える。"""
+    for rx, ch in _SHAPE_RULES:
+        key = rx.sub(ch, key)
+    return key
+
+
+def doc_keys(text: str) -> tuple[set[str], set[str], set[str], set[str]]:
+    """1 通の (行のキー, 行の型, 連続する 2 行の組, 末尾の行のキー) の集合。"""
+    keys = [line_key(ln.text) for ln in split_lines(text)]
+    pairs = {a + PAIR_SEP + b for a, b in zip(keys, keys[1:])}
+    return set(keys), {shape_key(k) for k in keys}, pairs, set(keys[-TAIL_LINES:])
+
+
 @dataclass
 class LineStats:
-    """行頻度（その行が何通に出るか・同じ送信者の何通に出るか）。単独で最も効く特徴量。"""
+    """入力のメール群から数える頻度（ラベル不要。実行時の入力から毎回作るので、対象のメール群に合う）。
+    doc_df: 行が何通に出るか / sender_df: 同じ送信者の何通に出るか / shape_df: 行の型が何通に出るか /
+    pair_df: 連続する 2 行の組が何通に出るか（署名・免責のような、塊で繰り返す行） / tail_df: 行が末尾に出る通数。"""
     n_docs: int = 0
     doc_df: dict[str, int] = field(default_factory=dict)
     sender_df: dict[str, dict[str, int]] = field(default_factory=dict)
     sender_n: dict[str, int] = field(default_factory=dict)
+    shape_df: dict[str, int] = field(default_factory=dict)
+    pair_df: dict[str, int] = field(default_factory=dict)
+    tail_df: dict[str, int] = field(default_factory=dict)
 
     @classmethod
     def build(cls, docs: Iterable[tuple[str, str]]) -> LineStats:
         doc_df: Counter[str] = Counter()
+        shape_df: Counter[str] = Counter()
+        pair_df: Counter[str] = Counter()
+        tail_df: Counter[str] = Counter()
         sender_df: dict[str, Counter[str]] = defaultdict(Counter)
         sender_n: Counter[str] = Counter()
         n = 0
         for text, sender in docs:
             n += 1
-            keys = {line_key(ln.text) for ln in split_lines(text)}
+            keys, shapes, pairs, tails = doc_keys(text)
             doc_df.update(keys)
+            shape_df.update(shapes)
+            pair_df.update(pairs)
+            tail_df.update(tails)
             sender_n[sender] += 1
             if sender:
                 sender_df[sender].update(keys)
         return cls(n_docs=n, doc_df=dict(doc_df), sender_df={s: dict(c) for s, c in sender_df.items()},
-                   sender_n=dict(sender_n))
+                   sender_n=dict(sender_n), shape_df=dict(shape_df), pair_df=dict(pair_df), tail_df=dict(tail_df))
 
 
 class _CountsPlusSelf:
@@ -985,19 +1013,63 @@ class _SenderPlusSelf:
 
 def stats_with_doc(stats: LineStats, text: str, sender: str) -> LineStats:
     """学習側の行頻度に、評価する 1 通を足したもの（評価の unseen 用）。run は入力全体の統計（自分を含む）を使うので、条件をそろえる。"""
-    keys = {line_key(ln.text) for ln in split_lines(text)}
+    keys, shapes, pairs, tails = doc_keys(text)
     sender_n = dict(stats.sender_n)
     sender_n[sender] = sender_n.get(sender, 0) + 1
     return LineStats(n_docs=stats.n_docs + 1, doc_df=_CountsPlusSelf(stats.doc_df, keys),  # type: ignore[arg-type]
                      sender_df=_SenderPlusSelf(stats.sender_df, sender, keys) if sender else stats.sender_df,  # type: ignore[arg-type]
-                     sender_n=sender_n)
+                     sender_n=sender_n, shape_df=_CountsPlusSelf(stats.shape_df, shapes),  # type: ignore[arg-type]
+                     pair_df=_CountsPlusSelf(stats.pair_df, pairs),  # type: ignore[arg-type]
+                     tail_df=_CountsPlusSelf(stats.tail_df, tails))  # type: ignore[arg-type]
 
 
-_CTX_KEYS = ("is_sep", "re_tel", "re_zip", "re_email", "re_corp", "re_dept", "re_title", "sdf_ratio", "df_ratio",
-             "has_kuten", "len", "re_disclaim", "re_hdr_field", "short_no_punct")
-_CTX_KEYS_PLUS = ("name_like", "re_address", "u_in_hdr", "re_greet")
-_CTX_KEYS_JA = ("ends_polite", "r_hira", "script_switch_rate", "pos_propn")
-FEATURE_SETS = ("base", "plus", "ja")
+_CTX_KEYS = ("layout.is_separator", "pattern.phone", "pattern.postal_code", "pattern.email", "pattern.company", "pattern.department", "pattern.job_title", "frequency.sender_rate", "frequency.mail_rate",
+             "text.has_period", "text.chars", "pattern.disclaimer", "header.field", "text.short_no_period")
+_CTX_KEYS_PLUS = ("pattern.name_like", "pattern.street_address", "part.in_header", "pattern.greeting")
+_CTX_KEYS_JA = ("ja.ends_polite", "ja.hiragana_ratio", "ja.script_switch_rate", "morph.proper_noun_ratio")
+# 特徴量の構成を定義する。CLI の既定は ja。
+# v4: ja に、メール群全体の繰り返しの構造（行の型・連続する行の組・末尾に出る割合）と、段落の集計を足したもの
+FEATURE_SETS = ("base", "plus", "ja", "v4")
+CORPUS_NAMES = ("corpus.shape_rate", "corpus.shape_variety", "corpus.pair_prev_rate", "corpus.pair_next_rate",
+                "corpus.tail_share", "paragraph.lines", "paragraph.index_from_end", "paragraph.line_index",
+                "paragraph.contact_ratio", "paragraph.mean_mail_rate", "paragraph.max_pair_rate")
+
+
+def corpus_values(lines: Sequence[Line], stats: LineStats):
+    """v4 の列（CORPUS_NAMES の順）。段落は空行で区切る。"""
+
+    import numpy as np
+
+    n = len(lines)
+    out = np.zeros((n, len(CORPUS_NAMES)), dtype=np.float32)
+    if n == 0:
+        return out
+    nd = max(stats.n_docs, 1)
+    keys = [line_key(ln.text) for ln in lines]
+    df = [stats.doc_df.get(k, 0) for k in keys]
+    pair = [stats.pair_df.get(a + PAIR_SEP + b, 0) / nd for a, b in zip(keys, keys[1:])]
+    prev = [0.0] + pair
+    nxt = pair + [0.0]
+    contact = [bool(RE_TEL.search(ln.nb) or RE_EMAIL.search(ln.nb) or RE_ZIP.search(ln.nb) or RE_URL.search(ln.nb))
+               for ln in lines]
+    para = []
+    cur = -1
+    for i, ln in enumerate(lines):
+        if i == 0 or ln.blanks_before > 0:
+            cur += 1
+        para.append(cur)
+    members: dict[int, list[int]] = defaultdict(list)
+    for i, pid in enumerate(para):
+        members[pid].append(i)
+    for i, k in enumerate(keys):
+        sd = stats.shape_df.get(shape_key(k), 0)
+        idx = members[para[i]]
+        out[i] = (sd / nd, math.log1p(sd) - math.log1p(df[i]), prev[i], nxt[i],
+                  stats.tail_df.get(k, 0) / max(df[i], 1), len(idx), cur - para[i], idx.index(i),
+                  sum(contact[j] for j in idx) / len(idx), sum(df[j] for j in idx) / len(idx) / nd,
+                  max(max(prev[j], nxt[j]) for j in idx))
+    return out
+CONTEXT_OFFSETS = {-2: "prev2", -1: "prev1", 1: "next1", 2: "next2"}
 
 
 # ---- 日本語の特徴量（feature_set=ja） ------------------------------------------------
@@ -1029,68 +1101,14 @@ def _script_of(ch: str) -> int:
     return 6
 
 
-_JA_NAMES = ("r_hira", "r_kata", "kanji_run_max", "kata_run_max", "script_switch_rate", "ends_polite", "has_polite",
-             "ends_plain", "particle_rate", "width_fold_rate", "ends_nounish", "starts_bullet", "bracket_tag")
-_POS_NAMES = ("pos_n_tok", "pos_noun", "pos_propn", "pos_person", "pos_place", "pos_particle", "pos_aux", "pos_verb",
-              "pos_symbol", "pos_last_aux_verb")
+_JA_NAMES = ("ja.hiragana_ratio", "ja.katakana_ratio", "ja.longest_kanji_run", "ja.longest_katakana_run", "ja.script_switch_rate", "ja.ends_polite", "ja.has_polite",
+             "ja.ends_plain", "ja.particle_ratio", "ja.fullwidth_ascii_ratio", "ja.ends_with_noun", "layout.starts_bullet", "layout.bracket_tag")
+_POS_NAMES = ("morph.tokens", "morph.noun_ratio", "morph.proper_noun_ratio", "morph.person_name_ratio", "morph.place_name_ratio", "morph.particle_ratio", "morph.aux_verb_ratio", "morph.verb_ratio",
+              "morph.symbol_ratio", "morph.ends_with_predicate")
 
-# Sudachi（品詞）。auto: 入っていれば使う / off: 使わない（品詞の特徴量は -1）。モデルには、学習時に使ったかを記録し、
-# run では学習時と同じ状態にそろえる（品詞が -1 のまま判定すると、黙って精度が落ちるため）
-_SUDACHI: dict[str, Any] = {"mode": "auto", "tok": None, "tried": False, "version": ""}
-_SUDACHI_MAX_CHARS = 2000      # sudachi.rs の入力の上限（バイト数）より十分短く切る
-
-
-def set_sudachi(mode: str) -> None:
-    if mode not in ("auto", "off", "require"):
-        raise ValueError(mode)
-    _SUDACHI.update(mode=mode, tok=None, tried=False)
-    _static_values.cache_clear()
-    if mode == "require" and sudachi_tokenizer() is None:
-        raise SystemExit("[中止] このモデルは Sudachi の品詞で学習しています。sudachipy と sudachidict_core を入れてください")
-
-
-def sudachi_tokenizer() -> Any:
-    if _SUDACHI["mode"] == "off":
-        return None
-    if not _SUDACHI["tried"]:
-        _SUDACHI["tried"] = True
-        try:
-            from importlib.metadata import version as _ver
-
-            from sudachipy import Dictionary, SplitMode
-
-            _SUDACHI["tok"] = (Dictionary(dict="core").create(), SplitMode.C)
-            _SUDACHI["version"] = f"sudachipy {_ver('sudachipy')}・sudachidict_core {_ver('sudachidict_core')}"
-        except Exception:      # 入っていない・辞書が無い → 品詞なし（auto のときだけ。require は set_sudachi で止める）
-            _SUDACHI["tok"] = None
-    return _SUDACHI["tok"]
-
-
+# Reserved morphology columns retain the same missing-value encoding in training and inference.
 def _pos_values(body: str) -> tuple[float, ...]:
-    st = sudachi_tokenizer()
-    if st is None or not body.strip():
-        return (-1.0,) * len(_POS_NAMES)
-    tok, mode = st
-    try:
-        ms = tok.tokenize(body[:_SUDACHI_MAX_CHARS], mode)
-    except Exception:
-        return (-1.0,) * len(_POS_NAMES)
-    pos = [m.part_of_speech() for m in ms if m.part_of_speech()[0] != "空白"]
-    if not pos:
-        return (0.0,) + (0.0,) * (len(_POS_NAMES) - 1)
-    k = len(pos)
-    noun = sum(p[0] == "名詞" for p in pos)
-    propn = sum(p[0] == "名詞" and p[1] == "固有名詞" for p in pos)
-    person = sum(p[1] == "固有名詞" and p[2] == "人名" for p in pos)
-    place = sum(p[1] == "固有名詞" and p[2] == "地名" for p in pos)
-    particle = sum(p[0] == "助詞" for p in pos)
-    aux = sum(p[0] == "助動詞" for p in pos)
-    verb = sum(p[0] == "動詞" for p in pos)
-    sym = sum(p[0] in ("補助記号", "記号") for p in pos)
-    content = [p for p in pos if p[0] not in ("補助記号", "記号")]
-    last = float(bool(content) and content[-1][0] in ("助動詞", "動詞", "助詞"))
-    return (float(min(k, 60)), noun / k, propn / k, person / k, place / k, particle / k, aux / k, verb / k, sym / k,
-            last)
+    return (-1.0,) * len(_POS_NAMES)
 
 
 def _ja_values(body: str) -> tuple[float, ...]:
@@ -1122,15 +1140,18 @@ def _ja_values(body: str) -> tuple[float, ...]:
 
 
 # ---- 行の文字列だけで決まる特徴量（キャッシュする） ----------------------------------------
-_STATIC_BASE = ("r_kanji", "r_kana", "r_ascii", "r_digit", "r_symbol", "r_space", "len", "n_words", "is_sep",
-                "sep_run_len", "has_kuten", "has_touten", "ends_kuten", "no_punct_long", "re_zip", "re_tel", "re_fax",
-                "re_phone_bare", "re_email", "re_url", "re_corp", "re_dept", "re_title", "re_honorific",
-                "re_sama_line", "re_greet", "re_greet_only", "re_disclaim", "re_orig_msg", "re_hdr_field",
-                "re_quote_stamp", "re_wrote", "re_name_latin", "short_no_punct", "_addr_field", "_looks_cont",
+_STATIC_BASE = ("text.kanji_ratio", "text.kana_ratio", "text.latin_ratio", "text.digit_ratio", "text.symbol_ratio", "text.space_ratio", "text.chars", "text.words", "layout.is_separator",
+                "layout.separator_run", "text.has_period", "text.has_comma", "text.ends_with_period", "text.long_no_period", "pattern.postal_code", "pattern.phone", "pattern.fax",
+                "pattern.phone_digits", "pattern.email", "pattern.url", "pattern.company", "pattern.department", "pattern.job_title", "pattern.honorific",
+                "pattern.addressee_line", "pattern.greeting", "pattern.greeting_only", "pattern.disclaimer", "header.original_message", "header.field",
+                "header.quote_stamp", "header.wrote", "pattern.latin_name", "text.short_no_period", "_addr_field", "_looks_cont",
                 "_ends_addr_run")
-_STATIC_PLUS = ("name_like", "name_paren", "re_address", "re_notice", "re_pw", "re_intro", "re_attribution",
-                "contact_only", "greet_only_rule", "n_sentences")
+_STATIC_PLUS = ("pattern.name_like", "pattern.name_in_paren", "pattern.street_address", "pattern.auto_notice", "pattern.password", "pattern.self_intro", "header.attribution",
+                "pattern.contact_only", "pattern.greeting_rule", "text.sentences")
 _PRIVATE = {"_addr_field", "_looks_cont", "_ends_addr_run"}     # 計算の途中でだけ使う（特徴量には入れない）
+# 特徴量の除外列（候補構成）。妥当性は独立評価で確認する。
+_REDUNDANT = {"pattern.greeting_only", "pattern.greeting_rule", "morph.particle_ratio", "text.kana_ratio", "text.words",
+              "morph.tokens"}
 
 
 def _static_names(level: int) -> tuple[str, ...]:
@@ -1145,7 +1166,7 @@ def _static_values(nb: str, body: str, level: int) -> tuple[float, ...]:
     sep_run = RE_SEP_RUN.search(nb)
     nbd = RE_DECO.sub("", nb)
     fname = hdr_field(nb)[0]
-    vals = [cr["r_kanji"], cr["r_kana"], cr["r_ascii"], cr["r_digit"], cr["r_symbol"], cr["r_space"],
+    vals = [cr["text.kanji_ratio"], cr["text.kana_ratio"], cr["text.latin_ratio"], cr["text.digit_ratio"], cr["text.symbol_ratio"], cr["text.space_ratio"],
             float(len(body)), float(len(body.split())), float(is_sep_line(nb)),
             float(len(sep_run.group(0)) if sep_run else 0), float("。" in nb), float("、" in nb),
             float(nb.endswith(("。", "！", "？", ".", "!", "?"))), float("。" not in nb and len(body) >= 8),
@@ -1192,25 +1213,27 @@ class Feats:
 
 def line_features(lines: Sequence[Line], stats: LineStats, sender: str, *, feature_set: str = "plus",
                   units: Sequence[Unit] | None = None) -> Feats:
-    """1 通の行ごとの特徴量。feature_set: base（基本特徴量・実名の一覧なし）/ plus（構造と形の特徴量を追加）/
-    ja（plus に、日本語の特徴量を追加）。"""
+    """1 通の行ごとの特徴量。feature_set: base（行頻度・位置・表層のパターン・文字種）/ plus（引用の分割の位置と、
+    名前・住所らしさを追加）/ ja（plus に、日本語の文体と予約済み品詞列を追加）/
+    v4（ja に、メール群の繰り返しの構造と段落の集計を追加）。"""
     import numpy as np
 
     level = FEATURE_SETS.index(feature_set)
     s_names = _static_names(level)
-    keep_static = [j for j, c in enumerate(s_names) if c not in _PRIVATE]
+    keep_static = [j for j, c in enumerate(s_names) if c not in _PRIVATE and c not in _REDUNDANT]
     j_addr, j_cont, j_end = s_names.index("_addr_field"), s_names.index("_looks_cont"), s_names.index("_ends_addr_run")
-    j_hdr, j_orig, j_stamp = s_names.index("re_hdr_field"), s_names.index("re_orig_msg"), s_names.index("re_quote_stamp")
-    j_sep = s_names.index("is_sep")
+    j_hdr, j_orig, j_stamp = s_names.index("header.field"), s_names.index("header.original_message"), s_names.index("header.quote_stamp")
+    j_sep = s_names.index("layout.is_separator")
     n = len(lines)
-    dyn_names = ("line_idx", "from_end", "rel_pos", "blk_from_end", "blk_from_content_end", "sig_zone",
-                 "sig_zone_depth", "zone_len", "zone_from_end", "zone_rel_pos", "blk_size", "blk_rel_pos",
-                 "blanks_before", "quote_depth", "n_lines", "df", "df_ratio", "sender_n", "sdf", "sdf_ratio",
-                 "sender_known", "dist_from_sep", "hdr_cont", "hdr_addr_cont")
-    u_names = ("u_index", "u_from_end", "u_rel_pos", "u_in_hdr", "u_context") if level >= 1 else ()
+    dyn_names = ("position.line_index", "position.lines_to_end", "position.relative", "position.block_lines_to_end", "position.block_content_to_end", "signature_zone.inside",
+                 "signature_zone.index", "signature_zone.lines", "signature_zone.lines_to_end", "signature_zone.relative", "position.block_lines", "position.block_relative",
+                 "layout.blank_lines_before", "layout.quote_depth", "position.mail_lines", "frequency.mails", "frequency.mail_rate", "frequency.sender_mails", "frequency.sender_count", "frequency.sender_rate",
+                 "frequency.sender_known", "position.lines_since_separator", "header.continued", "header.address_continued")
+    u_names = ("part.index", "part.lines_to_end", "part.relative", "part.in_header", "part.is_inline_context") if level >= 1 else ()
     ctx_keys = _CTX_KEYS + (_CTX_KEYS_PLUS if level >= 1 else ()) + (_CTX_KEYS_JA if level >= 2 else ())
     names = (tuple(s_names[j] for j in keep_static) + dyn_names + u_names
-             + tuple(f"{k}@{off:+d}" for off in (-2, -1, 1, 2) for k in ctx_keys))
+             + tuple(f"context.{CONTEXT_OFFSETS[off]}.{k}" for off in (-2, -1, 1, 2) for k in ctx_keys)
+             + (CORPUS_NAMES if level >= 3 else ()))
     if n == 0:
         return Feats(names, np.zeros((0, len(names)), dtype=np.float32))
     blocks = find_blocks(lines)
@@ -1277,21 +1300,30 @@ def line_features(lines: Sequence[Line], stats: LineStats, sender: str, *, featu
         elif off > 0 and n > off:
             block[:-off] = src[off:]
         x[:, base_col + o_i * width:base_col + (o_i + 1) * width] = block
+    if level >= 3:
+        x[:, len(names) - len(CORPUS_NAMES):] = corpus_values(lines, stats)
     return Feats(names, x)
 
 
 # =============================================================================
 # 6. モデル（文字 n-gram の LR を LightGBM に重ねる。行の並びの平滑化）
 # =============================================================================
-NG_COLS = ([f"ng_{c}" for c in LABELS] + [f"ng_{c}_prev" for c in LABELS] + [f"ng_{c}_next" for c in LABELS])
-EMB_COLS = ([f"emb_{c}" for c in LABELS] + [f"emb_{c}_prev" for c in LABELS] + [f"emb_{c}_next" for c in LABELS])
-STACK_COLS = {"ng": NG_COLS, "emb": EMB_COLS}
+NG_COLS = ([f"stack.ngram.{c}" for c in LABELS] + [f"stack.ngram_prev.{c}" for c in LABELS]
+           + [f"stack.ngram_next.{c}" for c in LABELS])
+EMB_COLS = ([f"stack.embedding.{c}" for c in LABELS] + [f"stack.embedding_prev.{c}" for c in LABELS]
+            + [f"stack.embedding_next.{c}" for c in LABELS])
+MAIL_COLS = [f"stack.mail_share.{c}" for c in LABELS]
+STACK_COLS = {"ng": NG_COLS, "emb": EMB_COLS, "mail": MAIL_COLS}
 LGB_PARAMS = {
     "objective": "multiclass", "num_class": len(LABELS), "learning_rate": 0.06, "num_leaves": 15,
-    "min_data_in_leaf": 8, "feature_fraction": 0.7, "bagging_fraction": 0.8, "bagging_freq": 1,
+    "min_data_in_leaf": 20, "feature_fraction": 0.7, "bagging_fraction": 0.8, "bagging_freq": 1,
     "lambda_l2": 1.0, "verbose": -1,
 }
-LGB_ROUNDS = 400
+LGB_ROUNDS = 400               # 本数を固定するとき（--rounds N）の既定
+LGB_MAX_ROUNDS = 1200          # 本数を選ぶときの上限（学習率 0.06）
+LGB_ROUND_STEP = 50
+BODY_FP_BUDGET = 10.0          # 本文誤削除の予算（100 通あたりの行数）。木の数としきい値をこれで決める
+FLAG_BUDGET = 30.0             # 印を付けて残す帯の広さ（この予算で消すことになる行に印を付ける）
 
 
 def _ngram_norm(text: str) -> str:
@@ -1459,8 +1491,143 @@ class EmbedMLP:
         return out
 
 
+# ---- メールの構成比（1 通の中の各ラベルの行の割合）。メルマガ・自動通知・人のメールの度合いを、行に重ねる ----------
+
+
+def mail_vector(x, ng):
+    """1 通の集計: 行の特徴量 (n, d) の平均と最大、n-gram の確率 (n, 3×ラベル数) の自分の列の平均と最大、行数の対数。"""
+    import numpy as np
+
+    n = len(x)
+    if n == 0:
+        return np.zeros(2 * x.shape[1] + 2 * len(LABELS) + 1, dtype=np.float64)
+    q = ng[:, :len(LABELS)]
+    return np.concatenate([x.mean(0), x.max(0), q.mean(0), q.max(0), [np.log1p(n)]]).astype(np.float64)
+
+
+class MailShare:
+    """メールの集計から、そのメールの行のラベルの構成比を予測する（標準化 ＋ リッジ回帰。重みは npz で保存）。"""
+
+    def __init__(self, alpha: float = 30.0) -> None:
+        self.alpha = alpha
+        self.w: dict[str, Any] = {}
+
+    def fit(self, vecs, shares) -> MailShare:
+        import numpy as np
+        from sklearn.linear_model import Ridge
+
+        mu, sd = vecs.mean(0), vecs.std(0)
+        sd[sd < 1e-9] = 1.0
+        r = Ridge(alpha=self.alpha).fit((vecs - mu) / sd, shares)
+        self.w = {"mu": mu, "sd": sd, "coef": np.asarray(r.coef_), "intercept": np.asarray(r.intercept_)}
+        return self
+
+    def predict(self, vecs):
+        import numpy as np
+
+        w = self.w
+        p = np.clip(((vecs - w["mu"]) / w["sd"]) @ w["coef"].T + w["intercept"], 0.0, 1.0)
+        s = p.sum(1, keepdims=True)
+        return p / np.where(s > 0, s, 1.0)
+
+    def lines(self, x, ng):
+        """1 通の各行に、そのメールの構成比を並べる。"""
+        import numpy as np
+
+        return np.repeat(self.predict(mail_vector(x, ng)[None, :]), len(x), axis=0)
+
+
+# ---- 行の並びの線形連鎖 CRF（LightGBM の確率の上。周辺確率を LightGBM の確率と平均する） ----------------------
+CRF_STRUCT = ("part.in_header", "layout.is_separator", "signature_zone.inside", "layout.quote_depth",
+              "position.lines_to_end")
+
+
+class LineCRF:
+    """python-crfsuite（MIT）。モデルはバイト列で持ち、メモリから開く（pickle を使わない）。"""
+
+    def __init__(self, c1: float = 0.05, c2: float = 0.01, max_iterations: int = 150) -> None:
+        self.params = {"c1": c1, "c2": c2, "max_iterations": max_iterations}
+        self.blob: bytes = b""
+        self._tagger: Any = None
+
+    @staticmethod
+    def items(p, feats: Feats) -> list[dict[str, float]]:
+        n = len(p)
+        cols = {c: feats.col(c, 0.0)[:n] for c in CRF_STRUCT}
+        out = []
+        for i in range(n):
+            f = {"bias": 1.0, "s:in_header": float(cols["part.in_header"][i]),
+                 "s:separator": float(cols["layout.is_separator"][i]),
+                 "s:signature_zone": float(cols["signature_zone.inside"][i]),
+                 f"s:quote_depth:{min(int(max(cols['layout.quote_depth'][i], 0)), 3)}": 1.0,
+                 f"s:to_end:{_end_bucket(cols['position.lines_to_end'][i])}": 1.0}
+            if i == 0:
+                f["first"] = 1.0
+            if i == n - 1:
+                f["last"] = 1.0
+            for j, c in enumerate(LABELS):
+                v = float(p[i, j])
+                f[f"p:{c}"] = v
+                f[f"b:{c}:{min(int(v * 5), 4)}"] = 1.0
+                if i > 0:
+                    f[f"prev:{c}"] = float(p[i - 1, j])
+                if i + 1 < n:
+                    f[f"next:{c}"] = float(p[i + 1, j])
+            out.append(f)
+        return out
+
+    def fit(self, seqs: Sequence[tuple[Any, Feats, Sequence[str]]], work_dir: Path) -> LineCRF:
+        """seqs: (LightGBM の交差検証の確率 (n, 8), 特徴量, 正解ラベル)。学習は一時ファイル経由（work_dir の中）。"""
+        import pycrfsuite
+
+        tr = pycrfsuite.Trainer(verbose=False)
+        for p, feats, y in seqs:
+            if len(p):
+                tr.append(pycrfsuite.ItemSequence(self.items(p, feats)), list(y))
+        tr.set_params({**self.params, "feature.possible_transitions": True})
+        work_dir.mkdir(parents=True, exist_ok=True)
+        path = work_dir / f".crf_{os.getpid()}_{id(self)}.crfsuite"
+        try:
+            tr.train(str(path))
+            self.blob = path.read_bytes()
+        finally:
+            path.unlink(missing_ok=True)
+        self._tagger = None
+        return self
+
+    @classmethod
+    def from_bytes(cls, blob: bytes, params: dict | None = None) -> LineCRF:
+        crf = cls(**(params or {}))
+        crf.blob = blob
+        return crf
+
+    def predict(self, p, feats: Feats):
+        """各行・各ラベルの周辺確率 (n, 8)。"""
+        import numpy as np
+        import pycrfsuite
+
+        out = np.zeros((len(p), len(LABELS)))
+        if len(p) == 0:
+            return out
+        if self._tagger is None:
+            self._tagger = pycrfsuite.Tagger()
+            self._tagger.open_inmemory(self.blob)
+        tg = self._tagger
+        tg.set(pycrfsuite.ItemSequence(self.items(p, feats)))
+        known = set(tg.labels())
+        for j, c in enumerate(LABELS):
+            if c in known:
+                out[:, j] = [tg.marginal(c, i) for i in range(len(p))]
+        return out
+
+
+def _end_bucket(v: float) -> str:
+    v = int(v)
+    return "0" if v <= 0 else "1" if v == 1 else "2" if v == 2 else "3-5" if v <= 5 else "6-10" if v <= 10 else "11+"
+
+
 def ngram_context(p):
-    """1 通ぶんの n-gram の確率 (n, 9) に、前後の行の確率を足して (n, 27) にする（端は -1）。"""
+    """1 通ぶんの n-gram の確率 (n, ラベル数) に、前後の行の確率を足して (n, 3×ラベル数) にする（端は -1）。"""
     import numpy as np
 
     n = len(p)
@@ -1513,24 +1680,24 @@ def smooth_proba(proba, trans, start, weight: float):
 
 
 # ---- 行の並びのモデル（BiGRU。LightGBM の確率への残差） ---------------------------------------
-SEQ_FEATS = ("quote_depth", "blanks_before", "sig_zone", "u_in_hdr", "u_context", "re_hdr_field", "is_sep", "len",
-             "rel_pos", "has_kuten", "re_greet", "contact_only", "ends_polite", "df_ratio", "sdf_ratio")
+SEQ_FEATS = ("layout.quote_depth", "layout.blank_lines_before", "signature_zone.inside", "part.in_header", "part.is_inline_context", "header.field", "layout.is_separator", "text.chars",
+             "position.relative", "text.has_period", "pattern.greeting", "pattern.contact_only", "ja.ends_polite", "frequency.mail_rate", "frequency.sender_rate")
 SEQ_HIDDEN = 32
 _LOGP_FLOOR = 1e-6
 
 
 def seq_inputs(p, feats: Feats):
-    """BiGRU の入力: LightGBM の確率 (n, 9) ＋ 構造の値（尺度をそろえる。無い列は 0）。"""
+    """BiGRU の入力: LightGBM の確率 (n, 8) ＋ 構造の値（尺度をそろえる。無い列は 0）。"""
     import numpy as np
 
     cols = []
     for c in SEQ_FEATS:
         v = feats.col(c, 0.0).astype(np.float32)
-        if c == "quote_depth":
+        if c == "layout.quote_depth":
             v = np.minimum(v, 5) / 5
-        elif c == "blanks_before":
+        elif c == "layout.blank_lines_before":
             v = v / 3
-        elif c == "len":
+        elif c == "text.chars":
             v = np.log1p(np.maximum(v, 0)) / 6
         cols.append(v)
     return np.hstack([np.asarray(p, dtype=np.float32), np.stack(cols, axis=1)]) if len(p) else \
@@ -1688,14 +1855,15 @@ def _lib_versions() -> dict[str, str]:
 
 
 class NoiseModel:
-    """学習済みの行分類器（LightGBM ＋ n-gram LR ＋ 任意で 埋め込みの MLP・BiGRU ＋ 遷移確率）。"""
+    """学習済みの行分類器（LightGBM ＋ n-gram LR ＋ 任意で メールの構成比・CRF・埋め込みの MLP・BiGRU ＋ 遷移確率）。"""
 
     FILES = ("model.txt", "ngram.joblib", "meta.json")
-    OPTIONAL_FILES = ("emb_head.joblib", "seq.npz")
+    OPTIONAL_FILES = ("emb_head.joblib", "seq.npz", "mail_share.npz", "crf.crfsuite")
 
     def __init__(self, booster: Any, feature_names: list[str], ngram: NgramLR | None, trans, start, *,
                  feature_set: str, kind: str = "lightgbm", info: dict | None = None,
-                 emb: EmbedMLP | None = None, seq: dict | None = None) -> None:
+                 emb: EmbedMLP | None = None, seq: dict | None = None, mail: MailShare | None = None,
+                 crf: LineCRF | None = None, crf_weight: float = 0.5) -> None:
         self.booster = booster
         self.feature_names = feature_names
         self.ngram = ngram
@@ -1706,11 +1874,17 @@ class NoiseModel:
         self.info = info or {}
         self.emb = emb
         self.seq = seq
+        self.mail = mail
+        self.crf = crf
+        self.crf_weight = crf_weight
+        self.cv: dict = {}
+        self.meta_digest = ""
         self._plans: dict[tuple[str, ...], list] = {}
 
     @property
     def files(self) -> tuple[str, ...]:
-        return self.FILES + (("emb_head.joblib",) if self.emb else ()) + (("seq.npz",) if self.seq else ())
+        return (self.FILES + (("emb_head.joblib",) if self.emb else ()) + (("seq.npz",) if self.seq else ())
+                + (("mail_share.npz",) if self.mail else ()) + (("crf.crfsuite",) if self.crf else ()))
 
     def _plan(self, names: tuple[str, ...]) -> list:
         """特徴量の列を、モデルの列の並びに写す手順（特徴量の名前の並びごとに 1 回だけ作る）。"""
@@ -1718,7 +1892,11 @@ class NoiseModel:
 
         plan = self._plans.get(names)
         if plan is None:
+            expected = line_features([], LineStats.build([]), "", feature_set=self.feature_set).names
+            if names != expected or len(set(self.feature_names)) != len(self.feature_names):
+                raise ValueError("incompatible feature names or column order")
             pos = {c: j for j, c in enumerate(names)}
+            missing: list[str] = []
             srcs: dict[str, tuple[list[int], list[int]]] = defaultdict(lambda: ([], []))
             for dst, c in enumerate(self.feature_names):
                 for key, cols in STACK_COLS.items():
@@ -1727,30 +1905,44 @@ class NoiseModel:
                         srcs[key][1].append(cols.index(c))
                         break
                 else:
-                    if c in pos:
-                        srcs["f"][0].append(dst)
-                        srcs["f"][1].append(pos[c])
+                    if c not in pos:
+                        missing.append(c)
+                        continue
+                    srcs["f"][0].append(dst)
+                    srcs["f"][1].append(pos[c])
+            if missing:
+                # 黙って -1 で埋めると、列名を変えた・特徴量の組が違うモデルが、壊れたまま動く
+                raise ValueError(f"モデルの列が特徴量にありません（{len(missing)} 列。例: {missing[:5]}）。"
+                                 "モデルとコードの版が合っていません")
             plan = [(k, np.array(d), np.array(s)) for k, (d, s) in srcs.items()]
             self._plans[names] = plan
         return plan
 
     def matrix(self, feats: Feats, stacked: dict[str, Any]):
-        """モデルの列の並びの行列。学習時に無かった列（古いモデル・別の特徴量）は -1。"""
+        """モデルの列の並びの行列。モデルの列が特徴量に無ければ止まる（_plan）。"""
         import numpy as np
 
         out = np.full((len(feats), len(self.feature_names)), -1.0, dtype=np.float32)
-        if len(feats) == 0:
-            return out
         for key, dst, src in self._plan(feats.names):
             arr = feats.x if key == "f" else stacked[key]
             out[:, dst] = arr[:, src]
         return out
 
-    def stacked(self, texts: Sequence[str]) -> dict[str, Any]:
+    def stacked(self, texts: Sequence[str], feats: Feats | None = None) -> dict[str, Any]:
         out = {"ng": ngram_context(self.ngram.predict(texts))}
         if self.emb is not None:
             out["emb"] = ngram_context(self.emb.predict(texts))
+        if self.mail is not None:
+            if feats is None:
+                raise ValueError("メールの構成比には、特徴量が要ります")
+            out["mail"] = self.mail.lines(feats.x, out["ng"])
         return out
+
+    def blend(self, p, feats: Feats):
+        """CRF があれば、その周辺確率と平均する。"""
+        if self.crf is None or len(p) == 0:
+            return p
+        return (1 - self.crf_weight) * p + self.crf_weight * self.crf.predict(p, feats)
 
     def booster_proba(self, feats: Feats, stacked: dict[str, Any]):
         return predict_booster(self.booster, self.kind, self.matrix(feats, stacked))
@@ -1761,22 +1953,28 @@ class NoiseModel:
             self.emb.embedder.encode(texts)
 
     def predict(self, feats: Feats, texts: Sequence[str], *, smooth: float = 0.0):
-        """行ごとの 9 クラスの確率。BiGRU があればそれで補正し（平滑化はしない）、無ければ前後平滑化（smooth）。"""
+        """行ごとのラベルの確率。BiGRU があればそれで補正し（平滑化はしない）、無ければ前後平滑化（smooth）。"""
         import numpy as np
 
         if len(feats) == 0:
             return np.zeros((0, len(LABELS)))
-        p = self.booster_proba(feats, self.stacked(texts))
+        p = valid_proba(self.booster_proba(feats, self.stacked(texts, feats)), len(feats))
+        if self.crf is not None:
+            return valid_proba(self.blend(p, feats), len(feats))
         if self.seq is not None:
-            return seq_predict(self.seq, p, feats)
-        return smooth_proba(p, self.trans, self.start, smooth)
+            return valid_proba(seq_predict(self.seq, p, feats), len(feats))
+        return valid_proba(smooth_proba(p, self.trans, self.start, smooth), len(feats))
 
     def save(self, out: Path) -> None:
         import joblib
         import numpy as np
 
+        if self.seq is not None and self.crf is not None:
+            raise ValueError("incompatible sequence components")
         if self.kind != "lightgbm":
             raise ValueError("保存できるのは lightgbm のモデルだけです")
+        if any((out / part).exists() for part in set(self.OPTIONAL_FILES) - set(self.files)):
+            raise ValueError("output contains obsolete model parts")
         out.mkdir(parents=True, exist_ok=True)
         self.booster.save_model(str(out / "model.txt"))
         # 保存するのは scikit-learn の部品（ベクトル化器と LR）だけにする。このモジュールのクラス（NgramLR）ごと保存すると、
@@ -1786,9 +1984,17 @@ class NoiseModel:
             joblib.dump({"clf": self.emb.clf}, out / "emb_head.joblib")
         if self.seq is not None:
             np.savez(out / "seq.npz", **self.seq)
-        meta = {"version": VERSION, "kind": self.kind, "feature_set": self.feature_set, "labels": list(LABELS),
+        if self.mail is not None:
+            np.savez(out / "mail_share.npz", **self.mail.w)
+        if self.crf is not None:
+            (out / "crf.crfsuite").write_bytes(self.crf.blob)
+        embed = self.emb.embedder if self.emb is not None else None
+        embed_meta = ({"name": embed.model_dir.name, "digest": embed.digest, "prefix": embed.prefix,
+                       "max_chars": EMB_MAX_CHARS} if embed is not None else None)
+        meta = {**self.info, "embed": embed_meta, "n_features": len(self.feature_names), "seq": self.seq is not None, "sudachi": False, "version": VERSION, "kind": self.kind, "feature_set": self.feature_set, "labels": list(LABELS),
                 "feature_names": self.feature_names, "trans": self.trans.tolist(), "start": self.start.tolist(),
-                "files": list(self.files), **self.info}
+                "files": list(self.files), "crf_weight": self.crf_weight,
+                "crf_params": self.crf.params if self.crf else None}
         (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
         (out / "SHA256SUMS").write_text("".join(f"{_sha256(out / n)}  {n}\n" for n in self.files), encoding="utf-8")
 
@@ -1821,7 +2027,10 @@ class NoiseModel:
             parts = row.split(maxsplit=1)
             if len(parts) != 2 or not re.fullmatch(r"[0-9a-fA-F]{64}", parts[0]):
                 raise SystemExit(f"[中止] 識別値の一覧の {no} 行目の形が不正です: {sums}（読み込みません）")
-            expected[parts[1].strip().lstrip("*")] = parts[0].lower()
+            name = parts[1].strip().lstrip("*")
+            if name in expected:
+                raise SystemExit("[中止] duplicate digest entry")
+            expected[name] = parts[0].lower()
         blobs: dict[str, bytes] = {}
 
         def read(name: str) -> bytes:
@@ -1836,10 +2045,53 @@ class NoiseModel:
         # meta.json を先に照合し、その中の部品の一覧（照合済み）に従って、残りを照合する
         blobs["meta.json"] = read("meta.json")
         meta = json.loads(blobs["meta.json"].decode("utf-8"))
-        files = meta.get("files", list(cls.FILES))
+        if (meta.get("version") != VERSION or meta.get("kind") != "lightgbm" or meta.get("sudachi") is not False
+                or meta.get("feature_set") not in FEATURE_SETS or meta.get("labels") != list(LABELS)):
+            raise SystemExit("[中止] incompatible model metadata or morphology")
+        files = meta.get("files")
+        if not isinstance(files, list) or len(files) != len(set(files)) or set(files) != set(expected):
+            raise SystemExit("[中止] inconsistent model manifest")
         allowed = set(cls.FILES) | set(cls.OPTIONAL_FILES)
         if not set(cls.FILES) <= set(files) or not set(files) <= allowed:
             raise SystemExit(f"[中止] モデルの部品の一覧が不正です: {files}")
+        base = line_features([], LineStats.build([]), "", feature_set=meta["feature_set"]).names
+        stacks = {"ng": True}
+        if "emb_head.joblib" in files:
+            stacks["emb"] = True
+        if "mail_share.npz" in files:
+            stacks["mail"] = True
+        names = meta.get("feature_names")
+        if (meta.get("n_features") != len(base) + len(_stack_names(stacks)) or names != [*base, *_stack_names(stacks)] or len(names) != len(set(names))
+                or bool(meta.get("embed")) != ("emb_head.joblib" in files)
+                or meta.get("seq") is not ("seq.npz" in files)
+                or ("seq.npz" in files and "crf.crfsuite" in files)
+                or not 0 <= meta.get("crf_weight", -1) <= 1
+                or (meta.get("crf_params") is not None) != ("crf.crfsuite" in files)):
+            raise SystemExit("[中止] incompatible feature schema or model parts")
+        for key, shape in (("trans", (len(LABELS), len(LABELS))), ("start", (len(LABELS),))):
+            values = np.asarray(meta.get(key), dtype=float)
+            if (values.shape != shape or not np.isfinite(values).all() or (values < 0).any()
+                    or not np.allclose(values.sum(axis=-1), 1.0)):
+                raise SystemExit("[中止] incompatible transition parameters")
+        if any((folder / part).exists() for part in allowed - set(files)):
+            raise SystemExit("[中止] undeclared model components")
+        if "emb_head.joblib" in files:
+            embed = meta["embed"]
+            if not isinstance(embed, dict) or not re.fullmatch(r"[0-9a-f]{64}", str(embed.get("digest", ""))):
+                raise SystemExit("[中止] invalid embedding metadata")
+            if embed_model is None:
+                raise SystemExit("[中止] --embed-model required")
+            embedder = LineEmbedder(embed_model, prefix=embed.get("prefix", EMB_PREFIX), cache_path=emb_cache)
+            if embedder.digest != embed["digest"]:
+                raise SystemExit("[中止] embedding digest mismatch")
+        smooth = meta.get("smooth", 0.0)
+        if type(smooth) not in (float, int) or not 0 <= smooth <= 1:
+            raise ValueError("invalid smoothing parameter")
+        prior = meta.get("training_provenance")
+        if prior is not None and (not isinstance(prior, dict) or set(prior) != {"texts", "senders"}
+                or any(not isinstance(values, list) or any(not isinstance(v, str) or
+                       not re.fullmatch(r"[0-9a-f]{64}", v) for v in values) for values in prior.values())):
+            raise ValueError("invalid training provenance")
         for name in files:
             if name not in blobs:
                 blobs[name] = read(name)
@@ -1848,39 +2100,38 @@ class NoiseModel:
         if meta.get("feature_set", "plus") not in FEATURE_SETS:
             raise SystemExit(f"[中止] このコードが知らない特徴量の組です: {meta.get('feature_set')}")
         booster = lgb.Booster(model_str=blobs["model.txt"].decode("utf-8"))
-        if booster.num_feature() != len(meta["feature_names"]):
+        if booster.num_model_per_iteration() != len(LABELS) or booster.num_feature() != len(meta["feature_names"]):
             raise SystemExit("[中止] モデルの列の数が、meta.json の特徴量の数と一致しません（部品の取り違え）")
-        # 品詞（Sudachi）は、学習時と同じ状態にそろえる（品詞が -1 のまま判定すると、黙って精度が落ちる）
-        if meta.get("feature_set") == "ja":
-            set_sudachi("require" if meta.get("sudachi") else "off")
-        skip = ("feature_names", "trans", "start", "labels", "kind", "feature_set", "files")
+        skip = ("n_features", "version", "feature_names", "trans", "start", "labels", "kind", "feature_set", "files",
+                "crf_weight", "crf_params", "sudachi")
         info = {k: v for k, v in meta.items() if k not in skip}
         parts = joblib.load(io.BytesIO(blobs["ngram.joblib"]))
         ngram = NgramLR.__new__(NgramLR)
         ngram.vec, ngram.lr = parts["vec"], parts["lr"]
         emb = None
         if "emb_head.joblib" in files:
-            e_info = meta.get("embed") or {}
-            if embed_model is None:
-                raise SystemExit("[中止] このモデルは埋め込みを使います。学習時と同じ埋め込みモデルのフォルダを "
-                                 f"--embed-model で指定してください（学習時: {e_info.get('name', '?')}）")
-            embedder = LineEmbedder(embed_model, prefix=e_info.get("prefix", EMB_PREFIX), cache_path=emb_cache)
-            if embedder.digest != e_info.get("digest"):
-                raise SystemExit(f"[中止] 埋め込みモデルが、学習時のものと違います: {embed_model}"
-                                 f"（識別値 {embedder.digest[:12]}… ≠ 学習時 {str(e_info.get('digest'))[:12]}…）")
             emb = EmbedMLP(embedder)
             emb.clf = joblib.load(io.BytesIO(blobs["emb_head.joblib"]))["clf"]
         seq = None
         if "seq.npz" in files:
             with np.load(io.BytesIO(blobs["seq.npz"]), allow_pickle=False) as z:
                 seq = {k: z[k] for k in z.files}
-        return cls(booster, list(meta["feature_names"]), ngram, np.array(meta["trans"]), np.array(meta["start"]),
-                   feature_set=meta["feature_set"], info=info, emb=emb, seq=seq)
+        mail = None
+        if "mail_share.npz" in files:
+            with np.load(io.BytesIO(blobs["mail_share.npz"]), allow_pickle=False) as z:
+                mail = MailShare()
+                mail.w = {k: z[k] for k in z.files}
+        crf = LineCRF.from_bytes(blobs["crf.crfsuite"], meta.get("crf_params")) if "crf.crfsuite" in files else None
+        model = cls(booster, list(meta["feature_names"]), ngram, np.array(meta["trans"]), np.array(meta["start"]),
+                    feature_set=meta["feature_set"], info=info, emb=emb, seq=seq, mail=mail, crf=crf,
+                    crf_weight=float(meta.get("crf_weight", 0.5)))
+        model.meta_digest = expected["meta.json"]       # 方針ファイル（calibrate）との対応の確認に使う
+        return model
 
 
 def compute_threads() -> int:
     """計算のスレッド数。既定は物理コア数（論理 CPU の半分）。全論理 CPU（ハイパースレッド込み）で OpenMP を回すと、
-    WSL では LightGBM が数十倍遅くなることを実測した（14 論理 CPU: 8 スレッド 1.0 秒 / 14 スレッド 91 秒）。
+    スレッド数の影響は実行環境で測定する。
     環境変数 MAIL_INGEST_THREADS で上書きできる。"""
     env = os.environ.get("MAIL_INGEST_THREADS", "")
     if env.isdigit() and int(env) > 0:
@@ -1893,32 +2144,105 @@ def _lgb_params(seed: int) -> dict:
             "num_threads": compute_threads()}
 
 
-def find_rounds(x, y, row_groups, *, seed: int, max_rounds: int = LGB_ROUNDS, patience: int = 30,
-                valid_ratio: float = 0.15) -> int:
-    """打ち切りで、LightGBM の木の数を決める。学習側のメールの一部（メール単位）を検証に取り分け、
-    検証の多クラス対数損失が patience 回続けて改善しなければ止める。返すのは、最も良かった回数。"""
+LGB_SPACE = {"num_leaves": [7, 15, 31, 63], "min_data_in_leaf": [5, 10, 20, 40, 80],
+             "feature_fraction": [0.4, 0.6, 0.8, 1.0], "bagging_fraction": [0.6, 0.8, 1.0],
+             "lambda_l2": [0.0, 1.0, 5.0, 20.0], "learning_rate": [0.03, 0.06, 0.1]}
+
+
+def max_rounds_for(params: dict | None) -> int:
+    """学習率に合わせた木の本数の上限（学習率 0.06 で LGB_MAX_ROUNDS）。"""
+    lr = float((params or {}).get("learning_rate", LGB_PARAMS["learning_rate"]))
+    return min(2400, int(LGB_MAX_ROUNDS * LGB_PARAMS["learning_rate"] / lr))
+
+
+def tune_lgb(x, y, row_groups, row_mails, *, seed: int, n_candidates: int, time_budget: float | None = None,
+             inner_folds: int = 3, budget: float = BODY_FP_BUDGET, step: int = LGB_ROUND_STEP) -> tuple[dict, list]:
+    """LightGBM のハイパーパラメータを、内側の交差検証の R@budget で探す（無作為な候補 ＋ 逐次半減）。
+    既定の設定を必ず候補に入れる。木の本数は、候補ごとに最良の本数で比べる。"""
     import lightgbm as lgb
     import numpy as np
+    from sklearn.model_selection import GroupKFold
+
+    groups, mails = np.asarray(row_groups), np.asarray(row_mails)
+    folds = list(GroupKFold(n_splits=min(inner_folds, len(np.unique(groups)))).split(x, y, groups))
+    default = {k: LGB_PARAMS[k] for k in LGB_SPACE}
+    cands = na.sample_candidates(LGB_SPACE, n_candidates, seed=seed, default=default)
+
+    def score(params: dict, f: int) -> float:
+        tr, va = folds[f]
+        top = max_rounds_for(params)
+        b = lgb.train({**_lgb_params(seed), **params}, lgb.Dataset(x[tr], label=y[tr]), num_boost_round=top)
+        n_m = len(np.unique(mails[va]))
+        is_noise = (y[va] != 0).tolist()
+        best = 0.0
+        for r in range(step, top + 1, step):
+            p = b.predict(x[va], num_iteration=r, num_threads=compute_threads())
+            best = max(best, recall_at_budget((1 - p[:, 0]).tolist(), is_noise, n_m, (budget,))[f"R@{budget:g}"])
+        return best
+
+    best, record = na.successive_halving(cands, score, len(folds), time_budget=time_budget, log=_log)
+    record.sort(key=lambda r: -(r["mean"] or 0))
+    return best, record[:10]
+
+
+def select_rounds(x, y, row_groups, row_mails, *, seed: int, max_rounds: int | None = None,
+                  step: int = LGB_ROUND_STEP, budget: float = BODY_FP_BUDGET, inner_folds: int = 3,
+                  tol: float = 0.002, params: dict | None = None) -> tuple[int, dict]:
+    """木の数を、学習側の内側の交差検証（評価と同じ単位で分ける）で決める。基準は対数損失ではなく、
+    本文誤削除を 100 通あたり budget 行に抑えたときの再現率（R@budget）。
+    最良から tol 以内の、最も少ない本数を選ぶ。
+    返り値: (本数, {"curve": 本数ごとの R@budget, "oof": その本数での検証の確率, "y": 正解, "mails": メール番号})"""
+    import lightgbm as lgb
+    import numpy as np
+    from sklearn.model_selection import GroupKFold
 
     groups = np.asarray(row_groups)
-    uniq = np.unique(groups)
-    if len(uniq) < 2:
-        return max_rounds           # 検証に取り分けられない（グループが 1 つ）。打ち切りをせずに最大の回数で学習する
-    rng = np.random.default_rng(seed)
-    valid_g = set(rng.choice(uniq, size=max(1, int(len(uniq) * valid_ratio)), replace=False).tolist())
-    is_valid = np.array([g in valid_g for g in groups])
-    booster = lgb.train(_lgb_params(seed), lgb.Dataset(x[~is_valid], label=y[~is_valid]),
-                        num_boost_round=max_rounds,
-                        valid_sets=[lgb.Dataset(x[is_valid], label=y[is_valid])],
-                        callbacks=[lgb.early_stopping(patience, verbose=False)])
-    return max(1, int(booster.best_iteration or max_rounds))
+    mails = np.asarray(row_mails)
+    n_groups = len(np.unique(groups))
+    if n_groups < 2:
+        return LGB_ROUNDS, {}
+    max_rounds = max_rounds or max_rounds_for(params)
+    grid = list(range(step, max_rounds + 1, step))
+    oof = {r: np.zeros((len(y), len(LABELS))) for r in grid}
+    for tr, va in GroupKFold(n_splits=min(inner_folds, n_groups)).split(x, y, groups):
+        b = lgb.train({**_lgb_params(seed), **(params or {})}, lgb.Dataset(x[tr], label=y[tr]),
+                      num_boost_round=max_rounds)
+        for r in grid:
+            oof[r][va] = b.predict(x[va], num_iteration=r, num_threads=compute_threads())
+    is_noise = y != 0
+    n_mails = len(np.unique(mails))
+    curve = {r: recall_at_budget(1 - oof[r][:, 0], is_noise, n_mails, (budget,))[f"R@{budget:g}"] for r in grid}
+    best = max(curve.values())
+    rounds = min(r for r, v in curve.items() if v >= best - tol)
+    return rounds, {"curve": curve, "oof": oof[rounds], "y": y, "mails": mails}
 
 
-def train_booster(x, y, *, kind: str, seed: int, rounds: int = LGB_ROUNDS):
+def calibrate_policy(proba, y, mails, *, budget: float = BODY_FP_BUDGET, flag_budget: float = FLAG_BUDGET,
+                     per_label: bool = False) -> DecisionPolicy:
+    """交差検証の確率（学習に使っていない行の確率）から、判定の方針を決める。
+    remove: 本文誤削除が 100 通あたり budget 行まで。per_label なら、その予算を予測ラベルの間に配分する。
+    flag（残して印を付ける）: flag_budget 行までに広げたときに当たる行。"""
+    import numpy as np
+
+    if proba is None or len(proba) == 0:
+        return DecisionPolicy(remove_at=nd.NO_REMOVE)
+    proba = valid_proba(proba, len(y))
+    labels = [LABELS[int(k) + 1] for k in proba[:, 1:].argmax(axis=1)]
+    return na.calibrate_scores((1 - proba[:, 0]).tolist(), labels, (np.asarray(y) != 0).tolist(),
+                               len(np.unique(mails)), budget=budget, flag_budget=flag_budget, per_label=per_label)
+
+
+def set_policies(info: dict, proba, y, mails) -> None:
+    """共通しきい値の方針（policy）と、ラベルごとのしきい値の方針（policy_label）を、両方 info に入れる。"""
+    info["policy"] = calibrate_policy(proba, y, mails).to_dict()
+    info["policy_label"] = calibrate_policy(proba, y, mails, per_label=True).to_dict()
+
+
+def train_booster(x, y, *, kind: str, seed: int, rounds: int = LGB_ROUNDS, params: dict | None = None):
     if kind == "lightgbm":
         import lightgbm as lgb
 
-        return lgb.train(_lgb_params(seed), lgb.Dataset(x, label=y), num_boost_round=rounds)
+        return lgb.train({**_lgb_params(seed), **(params or {})}, lgb.Dataset(x, label=y), num_boost_round=rounds)
     if kind == "hgb":
         from sklearn.ensemble import HistGradientBoostingClassifier
 
@@ -1958,14 +2282,31 @@ class Profile:
     force_hdr_cont: bool = True
 
 
+# 規則で消す挨拶は定型句だけの行に限る。名乗り・お礼・詫びは業務情報を含み得るため、モデル判定の対象とする。
 PROFILES = {
     # 学習データ用: 連絡先・日時だけの行、挨拶の定型句は、規則で必ず消す
-    "training": Profile("training", None, frozenset({"greet.phrase", "greet.intro", "greet.thanks"}),
-                        frozenset(), frozenset()),
+    "training": Profile("training", None, frozenset({"greet.phrase"}), frozenset(), frozenset()),
     # 不正検知の証拠用: 日時だけの行、お礼・詫びの行は残す（いつ・誰が・何を謝ったかが証拠になりうる）
-    "evidence": Profile("evidence", frozenset({"qhdr"}), frozenset({"greet.phrase", "greet.intro"}),
+    "evidence": Profile("evidence", frozenset({"qhdr"}), frozenset({"greet.phrase"}),
                         frozenset({"datetime"}), frozenset({"greet.thanks"})),
 }
+
+_RE_NOTICE_AFTER_HDR = re.compile(r"上記(の)?メール|パスワード|password|解凍|ダウンロード|転送しました|送信しました", re.I)
+
+
+def structural_lines(lines: Sequence[Line], units: Sequence[Unit]) -> set[int]:
+    """必ず除く引用ヘッダの行。パスワード通知・転送通知の中に表示された元メールの項目（直後 6 行に通知の文がある塊）は
+    引用ヘッダではない（本文として扱い、モデルに判定させる）。"""
+    out: set[int] = set()
+    for u in units:
+        hdr = sorted(u.header_lines)
+        if not hdr:
+            continue
+        after = range(hdr[-1] + 1, min(hdr[-1] + 7, len(lines)))
+        if any(_RE_NOTICE_AFTER_HDR.search(lines[k].nb) for k in after):
+            continue
+        out.update(hdr)
+    return out
 
 
 @dataclass
@@ -1976,6 +2317,7 @@ class Decision:
     reason: str
     kept_text: str = ""
     removed_text: str = ""
+    flag: bool = False          # 残すが、ノイズの疑いがある（確信度が中間の帯）
 
     @property
     def partial(self) -> bool:
@@ -1994,49 +2336,97 @@ def _sentence_split(ln: Line, d: Decision, profile: Profile, forced: str) -> Dec
         return d
     kept = "".join(s for s, g in zip(sents, is_g) if not g)
     dropped = "".join(s for s, g in zip(sents, is_g) if g)
-    if not d.keep and (d.label in ("greet", "body") or forced.startswith("rule:greet")) and any(subst):
+    if not d.keep and (d.label in ("greeting", "body") or forced.startswith("rule:greet")) and any(subst):
         return Decision(True, d.label, d.score, "partial:greet", kept, dropped)
     if d.keep:
         return Decision(True, d.label, d.score, "partial:greet", kept, dropped)
     return d
 
 
+def forced_rule(nb: str, hdr_addr_cont: bool, profile: Profile) -> str:
+    """行に当たる強制規則の名前（contact:種別 / greet.phrase など / hdr_addr_cont）。当たらなければ空文字。"""
+    ck, gk = contact_kind(nb), greet_kind(nb)
+    if ck and (profile.force_contact is None or ck in profile.force_contact):
+        return f"contact:{ck}"
+    if gk and gk in profile.force_greet:
+        return gk
+    if hdr_addr_cont and profile.force_hdr_cont:
+        return "hdr_addr_cont"
+    return ""
+
+
+def audit_mail_rules(mails: Sequence[GoldMail], feats: dict[int, Feats], profile: Profile, *,
+                     min_precision: float = 0.98) -> tuple[dict, list[str]]:
+    """正解のあるメールで、強制規則の適合率を測り、目標を下回ると言える規則を止める。
+    連絡先と構造ヘッダを含めて点検する。"""
+    hits, noise = [], []
+    for m in mails:
+        f = feats[m.idx]
+        hc = f.col("header.address_continued")
+        structural = structural_lines(m.lines, m.units)
+        for i in range(min(m.limit, len(m.lines))):
+            ln = m.lines[i]
+            if subject_line(ln.nb):
+                continue
+            hits.append("structure:header" if i in structural else forced_rule(ln.nb, bool(hc[i]), profile))
+            noise.append(m.labels[i] != "body")
+    audit = na.audit_rules(hits, noise, min_precision=min_precision)
+    return {k: v.to_dict() for k, v in audit.items()}, sorted(k for k, v in audit.items() if not v.enabled)
+
+
+_PROTECTED_FACT = re.compile(
+    r"未承認|禁止|取消|取り消|訂正|保留|条件|期限|緊急|まで|ない|ません|場合|[¥￥$]|\d[\d,]*円|"
+    r"[a-z]+[-_]\d|do not|not approved|cancel|pending|deadline|emergency|unless|only if", re.I)
+
+
+def valid_proba(values, n_rows):
+    import numpy as np
+
+    p = np.asarray(values, dtype=float)
+    if (p.shape != (n_rows, len(LABELS)) or not np.isfinite(p).all() or (p < 0).any()
+            or (p > 1).any() or not np.allclose(p.sum(axis=1), 1, rtol=0, atol=1e-6)):
+        raise ValueError("invalid class probabilities")
+    return p
+
+
 def decide_lines(lines: Sequence[Line], proba, hdr_addr_cont: Sequence[float], *, profile: Profile,
-                 threshold: float = 0.9, sentence_split: bool = False,
-                 structural: set[int] | None = None, protect_chat: bool = True) -> list[Decision]:
-    """行ごとに、残すか消すかを決める。structural は、引用の分割でヘッダと分かった行（必ず除いて、項目は Meta に移す）。"""
-    structural = structural or set()
+                 threshold: float | DecisionPolicy = 0.9, sentence_split: bool = False,
+                 structural: set[int] | None = None, protect_chat: bool = True,
+                 disabled_rules: Iterable[str] = (), offline: bool = False) -> list[Decision]:
+    """行ごとに、消す・印を付けて残す・残すを決める。threshold は数値（消すしきい値だけ）か DecisionPolicy。
+    structural は、必ず除く引用ヘッダの行（structural_lines。項目は Meta に移す）。"""
+    pol = threshold if isinstance(threshold, DecisionPolicy) else DecisionPolicy(remove_at=float(threshold))
+    disabled = frozenset(disabled_rules)
+    structural = set() if "structure:header" in disabled else (structural or set())
     out: list[Decision] = []
-    score = proba[:, 1:].sum(axis=1) if len(proba) else []
+    proba = valid_proba(proba, len(lines))
+    score = 1 - proba[:, 0]
     arg = proba.argmax(axis=1) if len(proba) else []
+    arg_noise = proba[:, 1:].argmax(axis=1) + 1 if len(proba) else []
     for i, ln in enumerate(lines):
         nb = ln.nb
-        if i in structural:
-            out.append(Decision(False, "qhdr", 1.0, "structure:header", "", ln.text))
-            continue
         if subject_line(nb):
-            out.append(Decision(True, "qhdr", float(score[i]), "keep:subject", ln.body, ""))
+            out.append(Decision(True, "quote_header", float(score[i]), "keep:subject", ln.body, ""))
             continue
         ck, gk = contact_kind(nb), greet_kind(nb)
-        forced = ""
-        if ck and (profile.force_contact is None or ck in profile.force_contact):
-            forced = f"rule:contact:{ck}"
-        elif gk and gk in profile.force_greet:
-            forced = f"rule:{gk}"
-        elif hdr_addr_cont[i] and profile.force_hdr_cont:
-            forced = "rule:hdr_addr_cont"
+        rule = "structure:header" if i in structural else forced_rule(nb, bool(hdr_addr_cont[i]), profile)
+        forced = f"rule:{rule}" if rule and rule not in disabled else ""
         protect = ((protect_chat and protected_chat(nb)) or (ck in profile.protect_contact)
                    or (gk in profile.protect_greet))
-        lab = LABELS[int(arg[i])]
         s = float(score[i])
-        if forced:
-            d = Decision(False, lab, s, forced, "", ln.text)
-        elif s >= threshold and not protect:
-            d = Decision(False, lab, s, f"model:{lab}", "", ln.text)
+        noise_lab = LABELS[int(arg_noise[i])]
+        act = decide(s, noise_lab, pol)
+        protect = protect or bool(_PROTECTED_FACT.search(nb))
+        if arg[i] == 0 or protect:
+            d = Decision(True, LABELS[int(arg[i])], s, "protect" if protect else "model:keep", ln.body, "")
+        elif act == nd.REMOVE and offline and profile.name == "training":
+            d = Decision(False, noise_lab, s, forced or f"model:{noise_lab}", "", ln.text)
+            if sentence_split:
+                d = _sentence_split(ln, d, profile, forced)
+        elif act != nd.KEEP:
+            d = Decision(True, noise_lab, s, f"flag:{noise_lab}", ln.body, "", flag=True)
         else:
-            d = Decision(True, lab, s, "protect" if (protect and s >= threshold) else "model:keep", ln.body, "")
-        if sentence_split:
-            d = _sentence_split(ln, d, profile, forced)
+            d = Decision(True, noise_lab, s, "model:keep", ln.body, "")
         out.append(d)
     return out
 
@@ -2055,6 +2445,7 @@ class GoldMail:
     limit: int
     lines: list[Line] = field(default_factory=list)
     units: list[Unit] = field(default_factory=list)
+    sender_aliases: tuple[str, ...] = ()
 
 
 def _sep_only(ln: Line) -> bool:
@@ -2068,41 +2459,69 @@ def load_gold(gold_dir: Path) -> list[GoldMail]:
     import pandas as pd
 
     sample = pd.read_parquet(gold_dir / "gold_sample.parquet")
-    raw = json.loads((gold_dir / "gold_labels.json").read_text(encoding="utf-8"))
-    mismatched = 0
+    def unique_rows(pairs):
+        rows = dict(pairs)
+        if len(rows) != len(pairs):
+            raise ValueError("duplicate gold sample key")
+        return rows
+
+    raw = json.loads((gold_dir / "gold_labels.json").read_text(encoding="utf-8"), object_pairs_hook=unique_rows)
+    seen_indices = set()
     out: list[GoldMail] = []
     for k, ranges in raw.items():
         if k.startswith("_"):
             continue
+        if not re.fullmatch(r"0|[1-9][0-9]*", k) or int(k) >= len(sample):
+            raise ValueError("invalid gold row index")
+        seen_indices.add(int(k))
         r = sample.iloc[int(k)]
-        text = str(r["original_text"])
+        if r.get("split") not in ("train", "dev", "calibration", "test"):
+            raise ValueError("invalid or missing split")
+        text = r["original_text"]
+        if not isinstance(text, str):
+            raise ValueError("missing gold text")
         lines = split_lines(text)
         n = len(lines)
-        if "n_lines" in r and int(r["n_lines"]) != n:
-            mismatched += 1
+        if "n_lines" in r and r["n_lines"] != n:
+            raise ValueError("gold line count mismatch")
         lab = ["body"] * n
+        assigned = set()
         for a, b, t in ranges:
-            for i in range(a, min(b, n - 1) + 1):
+            t = LEGACY_LABELS.get(t, t)
+            if t not in LABEL_INDEX:
+                raise SystemExit(f"[中止] 未知のラベル: {t}（メール {k}）")
+            if type(a) is not int or type(b) is not int or not 0 <= a <= b < n:
+                raise ValueError("invalid gold line range")
+            for i in range(a, b + 1):
+                if i in assigned:
+                    raise ValueError("duplicate gold line")
+                assigned.add(i)
                 lab[i] = t
         for i, ln in enumerate(lines):
             if lab[i] == "body" and _sep_only(ln):
-                lab[i] = "sep"
+                lab[i] = "separator"
         sender = ""
         for col in ("sender_name", "sender_email"):
             v = r.get(col)
             if isinstance(v, str) and v.strip():
                 sender = v.strip().lower()
                 break
+        if not 0 <= r.get("limit", n) <= n or int(r.get("limit", n)) != r.get("limit", n):
+            raise ValueError("invalid gold annotation limit")
         units, _ = segment_mail(lines, own_header_at_top=True)
         out.append(GoldMail(int(k), text, sender, str(r.get("split", "dev")), str(r.get("corpus", "")), lab,
-                            int(r.get("limit", n)), lines, units))
-    if mismatched:
-        print(f"[注意] 行の数え方が、ゴールドの n_lines と食い違うメール: {mismatched} 通（ラベルの位置がずれる可能性）")
+                            int(r.get("limit", n)), lines, units,
+                            tuple(r[col] for col in ("sender_name", "sender_email")
+                                  if isinstance(r.get(col), str) and r[col].strip())))
+    if len(seen_indices) != len(sample):
+        raise ValueError("gold annotations missing for sample rows")
     return out
 
 
 def _group(m: GoldMail, how: str) -> str:
-    return m.sender if (how == "sender" and m.sender) else f"mail{m.idx}"
+    if how == "corpus" and m.corpus:
+        return f"corpus:{m.corpus}"
+    return m.sender if (how in ("sender", "corpus") and m.sender) else f"mail{m.idx}"
 
 
 def _ngram_rows(mails: Sequence[GoldMail]) -> tuple[list[str], list[str]]:
@@ -2140,7 +2559,7 @@ def ngram_features(train: Sequence[GoldMail], target: Sequence[GoldMail], groups
     return stack_features(train, target, groups, NgramLR, inner_folds)
 
 
-# 特徴量の並列計算（fork できる OS だけ。子は純粋な Python と Sudachi だけを使い、LightGBM・torch は使わない）
+# 特徴量の並列計算（fork できる OS だけ。子は行特徴量を計算し、LightGBM・torch は使わない）
 _POOL: dict[str, Any] = {}
 
 
@@ -2162,7 +2581,6 @@ def _feats_for(mails: Sequence[GoldMail], stats: LineStats, feature_set: str, *,
                add_self: bool = False, jobs: int = 1) -> dict[int, Feats]:
     """add_self: 行頻度に、そのメール自身の分を足して特徴量を作る（unseen の評価側。run と同じ「自分を含む」条件にする）。"""
     if jobs > 1 and len(mails) >= 64 and _can_fork():
-        sudachi_tokenizer()          # 親で 1 回だけ辞書を読み、子に引き継ぐ
         _POOL.update(mails=list(mails), stats=stats, fs=feature_set, add_self=add_self)
         try:
             with multiprocessing.get_context("fork").Pool(jobs) as pool:
@@ -2179,15 +2597,17 @@ def _stack_names(stacked: dict[str, dict[int, Any]]) -> list[str]:
 
 def fit_on(train: Sequence[GoldMail], feats: dict[int, Feats], stacked: dict[str, dict[int, Any]], *, kind: str,
            seed: int, feature_set: str, ngram: NgramLR | None = None, rounds: int | None = None,
-           early_stop: bool = True, group_of: Any = None) -> NoiseModel:
-    """stacked: 重ねる確率の列（"ng" は必須、"emb" は任意）。メールの番号 → (行数, 27)。
-    rounds を渡せば、その回数で学習する。渡さず early_stop なら、打ち切りで回数を決めてから、学習側の全部で学習し直す。
-    group_of: 打ち切り用の検証を取り分ける単位（評価の分割と同じ単位にする。省略時はメール単位）。"""
+           group_of: Any = None, tune: int = 0, tune_time: float | None = None) -> NoiseModel:
+    """stacked: 重ねる確率の列（"ng" は必須、"emb" は任意）。メールの番号 → (行数, 3×ラベル数)。
+    rounds を渡せば、その本数で学習する。None なら select_rounds で本数を選び、同じ交差検証の確率でしきい値も決める。
+    group_of: 内側の交差検証を分ける単位（評価の分割と同じ単位にする。省略時はメール単位）。"""
     import numpy as np
 
+    if not train or any(m.split != "train" for m in train):
+        raise ValueError("fitting requires train split")
     names = list(next(feats[m.idx].names for m in train if len(feats[m.idx])))
     keys = [k for k in STACK_COLS if k in stacked]
-    xs, ys, gs = [], [], []
+    xs, ys, gs, ms = [], [], [], []
     for m in train:
         lim = min(m.limit, len(m.lines))
         if lim == 0:
@@ -2195,13 +2615,115 @@ def fit_on(train: Sequence[GoldMail], feats: dict[int, Feats], stacked: dict[str
         xs.append(np.hstack([feats[m.idx].x[:lim]] + [stacked[k][m.idx][:lim].astype(np.float32) for k in keys]))
         ys.extend(LABEL_INDEX[c] for c in m.labels[:lim])
         gs.extend([group_of(m) if group_of else f"mail{m.idx}"] * lim)
+        ms.extend([m.idx] * lim)
     x_all, y_all = np.vstack(xs), np.array(ys)
+    info: dict[str, Any] = {}
+    cv: dict = {}
+    params: dict | None = None
+    if tune and kind == "lightgbm":
+        # tune 個の候補（既定を含む）から、内側の交差検証で最良の設定を選ぶ
+        params, record = tune_lgb(x_all, y_all, gs, ms, seed=seed, n_candidates=tune, time_budget=tune_time)
+        info["lgb_params"], info["tuning"] = params, record
     if rounds is None:
-        rounds = find_rounds(x_all, y_all, gs, seed=seed) if (early_stop and kind == "lightgbm") else LGB_ROUNDS
-    booster = train_booster(x_all, y_all, kind=kind, seed=seed, rounds=rounds)
+        if kind == "lightgbm":
+            rounds, cv = select_rounds(x_all, y_all, gs, ms, seed=seed, params=params)
+            if cv:
+                set_policies(info, cv["oof"], cv["y"], cv["mails"])
+            info["round_curve"] = {str(r): round(v, 4) for r, v in cv.get("curve", {}).items()}
+        else:
+            rounds = LGB_ROUNDS
+    booster = train_booster(x_all, y_all, kind=kind, seed=seed, rounds=rounds, params=params)
     trans, start = fit_transitions(m.labels[:min(m.limit, len(m.lines))] for m in train)
-    return NoiseModel(booster, names + _stack_names(stacked), ngram, trans, start, feature_set=feature_set, kind=kind,
-                      info={"rounds": rounds})
+    model = NoiseModel(booster, names + _stack_names(stacked), ngram, trans, start, feature_set=feature_set, kind=kind,
+                       info={"rounds": rounds, **info})
+    model.cv = cv        # 交差検証の確率（CRF の学習・しきい値の校正に使う。保存しない）
+    return model
+
+
+def mail_share_features(train: Sequence[GoldMail], target: Sequence[GoldMail], groups: Sequence[str],
+                        feats: dict[int, Feats], ng_tr: dict[int, Any], ng_tg: dict[int, Any],
+                        inner_folds: int = 3) -> tuple[dict[int, Any], dict[int, Any], MailShare]:
+    """メールの構成比の列（stacked["mail"]）。学習側は内側の交差検証の予測、対象側は学習側全体で学習したモデルの予測。
+    ng_tr は学習側の n-gram の交差検証の確率（自分を見ていない確率）を渡す。"""
+    import numpy as np
+    from sklearn.model_selection import GroupKFold
+
+    def vec(m: GoldMail, ng: dict[int, Any]):
+        return mail_vector(feats[m.idx].x, ng[m.idx])
+
+    def share(m: GoldMail):
+        lim = min(m.limit, len(m.lines))
+        v = np.zeros(len(LABELS))
+        for c in m.labels[:lim]:
+            v[LABEL_INDEX[c]] += 1
+        return v / lim if lim else np.eye(len(LABELS))[0]
+
+    xv = np.stack([vec(m, ng_tr) for m in train])
+    yv = np.stack([share(m) for m in train])
+    groups = list(groups)
+    if len(set(groups)) < 2:
+        groups = [f"mail{m.idx}" for m in train]
+    tr_out: dict[int, Any] = {}
+    for a, b in GroupKFold(n_splits=min(inner_folds, len(set(groups)))).split(xv, groups=groups):
+        mdl = MailShare().fit(xv[a], yv[a])
+        pred = mdl.predict(xv[b])
+        for k, i in enumerate(b):
+            tr_out[train[i].idx] = np.repeat(pred[k][None, :], len(train[i].lines), axis=0)
+    full = MailShare().fit(xv, yv)
+    tg_out = {m.idx: full.lines(feats[m.idx].x, ng_tg[m.idx]) for m in target}
+    return tr_out, tg_out, full
+
+
+CRF_WEIGHTS = (0.25, 0.5, 0.75)
+
+
+def attach_crf(model: NoiseModel, train: Sequence[GoldMail], feats: dict[int, Feats], *, work_dir: Path,
+               weight: float | None = None, group_of: Any = None, inner_folds: int = 3) -> NoiseModel:
+    """LightGBM の交差検証の確率（model.cv）で CRF を学習し、model に付ける。しきい値は、CRF と平均した確率の
+    交差検証の値（CRF も内側の交差検証で、自分を見ていない予測）で決め直す。返すのは複写したモデル（元は変えない）。
+    weight=None なら、CRF_WEIGHTS のうち内側の交差検証の R@budget が最良の重みを選ぶ（CRF の学習は 1 回で済む）。"""
+    import copy
+
+    import numpy as np
+    from sklearn.model_selection import GroupKFold
+
+    if not model.cv:
+        raise ValueError("CRF には、木の本数を選んだときの交差検証の確率が要ります（--rounds を指定しない）")
+    oof, y_all, mails = model.cv["oof"], model.cv["y"], model.cv["mails"]
+    by_idx = {m.idx: m for m in train}
+    seqs, starts = [], {}
+    pos = 0
+    while pos < len(mails):
+        end = pos
+        while end < len(mails) and mails[end] == mails[pos]:
+            end += 1
+        m = by_idx[int(mails[pos])]
+        f = feats[m.idx]
+        seqs.append((m, oof[pos:end], Feats(f.names, f.x[:end - pos]), m.labels[:end - pos]))
+        starts[m.idx] = pos
+        pos = end
+    groups = [group_of(m) if group_of else f"mail{m.idx}" for m, *_ in seqs]
+    marg = np.array(oof, copy=True)
+    for a, b in GroupKFold(n_splits=min(inner_folds, len(set(groups)))).split(seqs, groups=groups):
+        crf = LineCRF().fit([seqs[i][1:] for i in a], work_dir)
+        for i in b:
+            m, p, f, _ = seqs[i]
+            marg[starts[m.idx]:starts[m.idx] + len(p)] = crf.predict(p, f)
+    is_noise = (np.asarray(y_all) != 0).tolist()
+    n_mails = len(np.unique(mails))
+    key = f"R@{BODY_FP_BUDGET:g}"
+    curve = {w: recall_at_budget((1 - ((1 - w) * oof[:, 0] + w * marg[:, 0])).tolist(), is_noise, n_mails,
+                                 (BODY_FP_BUDGET,))[key] for w in CRF_WEIGHTS}
+    if weight is None:
+        weight = max(CRF_WEIGHTS, key=lambda w: curve[w])
+    out = copy.copy(model)
+    out.info = dict(model.info)
+    out.crf = LineCRF().fit([s[1:] for s in seqs], work_dir)
+    out.crf_weight = weight
+    set_policies(out.info, (1 - weight) * oof + weight * marg, y_all, mails)
+    out.info["crf"] = True
+    out.info["crf_weight_curve"] = {str(w): round(r, 4) for w, r in curve.items()}
+    return out
 
 
 def _stacked_for(stacked: dict[str, dict[int, Any]], idx: int) -> dict[str, Any]:
@@ -2221,7 +2743,7 @@ def oof_booster(train: Sequence[GoldMail], feats: dict[int, Feats], stacked: dic
     out: dict[int, Any] = {}
     for a, b in GroupKFold(n_splits=min(inner_folds, len(set(groups)))).split(list(range(len(train))), groups=groups):
         mdl = fit_on([train[i] for i in a], feats, stacked, kind=kind, seed=seed, feature_set=feature_set,
-                     rounds=rounds, early_stop=False)
+                     rounds=rounds)
         for i in b:
             m = train[i]
             out[m.idx] = mdl.booster_proba(feats[m.idx], _stacked_for(stacked, m.idx))
@@ -2239,29 +2761,29 @@ def fit_seq(train: Sequence[GoldMail], oof: dict[int, Any], feats: dict[int, Fea
 
 
 EVAL_CONDITIONS = (
-    "採点の条件: run と同じ判定（training の用途・引用の分割で分かったヘッダの行は必ず除く）。"
-    "件名の行は分母から外し、規則で除く連絡先の行は「除いてよい行」に数える。"
-    "メルマガ・自動送信の前段の除外はしない（全件を採点）。行頻度は正解データ 730 通だけから作る"
-    "（公表値はコーパス全体の行頻度なので、数字を直接は比べない）。"
-    "unseen を送信者単位の分割で使うと、評価側のメールの送信者は必ず未知になる（送信者ごとの行頻度が効かない）ので、"
-    "run（同じ送信者の他のメールも入力にある）より悲観的な値になる。")
+    "train 内の OOF と独立 dev を採点し、件名行を分母から外す。"
+    "本文の正解は連絡先を含めて本文として数える。行頻度は学習側と評価中の一通だけから算出する。")
 
 
 def score_mails(mails: Sequence[GoldMail], probas: dict[int, Any], feats: dict[int, Feats],
-                models: dict[int, NoiseModel], *, threshold: float, smooth: float,
-                sentence_split: bool, protect_chat: bool = True) -> dict[str, float]:
+                models: dict[int, NoiseModel], *, threshold: float | str | dict, smooth: float,
+                sentence_split: bool, protect_chat: bool = True, rule_audit: bool = False) -> dict[str, float]:
     """EVAL_CONDITIONS のとおりに採点する。"""
     nan = float("nan")
     prof = PROFILES["training"]
-    tp = n_del = n_y = body_fp = body_n = partial = 0
+    tp = n_del = n_y = body_fp = body_n = partial = flagged = 0
     sig_hit = sig_n = greet_hit = greet_n = 0
     for m in mails:
         model = models[m.idx]
         p = smooth_proba(probas[m.idx], model.trans, model.start, smooth)
-        hc = feats[m.idx].col("hdr_addr_cont")
-        structural = {k for u in m.units for k in u.header_lines}
-        ds = decide_lines(m.lines, p, hc, profile=prof, threshold=threshold, sentence_split=sentence_split,
-                          structural=structural, protect_chat=protect_chat)
+        hc = feats[m.idx].col("header.address_continued")
+        structural = structural_lines(m.lines, m.units)
+        th = (threshold[m.idx] if isinstance(threshold, dict)
+              else DecisionPolicy.from_dict(model.info.get("policy")) if threshold == "auto"
+              else DecisionPolicy.from_dict(model.info.get("policy_label")) if threshold == "auto-label" else threshold)
+        ds = decide_lines(m.lines, p, hc, profile=prof, threshold=th, sentence_split=sentence_split,
+                          structural=structural, protect_chat=protect_chat, offline=True,
+                          disabled_rules=model.info.get("disabled_rules", ()) if rule_audit else ())
         for k in range(min(m.limit, len(m.lines))):
             if subject_line(m.lines[k].nb):
                 continue
@@ -2269,25 +2791,59 @@ def score_mails(mails: Sequence[GoldMail], probas: dict[int, Any], feats: dict[i
             d = ds[k]
             dropped = not d.keep
             partial += int(d.partial)
-            c = d.reason.startswith("rule:contact")
-            y = gold != "body" or c
-            body = gold == "body" and not c
+            flagged += int(d.keep and d.flag)
+            y = gold != "body"
+            body = gold == "body"
             tp += int(dropped and y)
             n_del += int(dropped)
             n_y += int(y)
             body_fp += int(dropped and body)
             body_n += int(body)
-            if gold == "sig":
+            if gold == "signature":
                 sig_n += 1
                 sig_hit += int(dropped)
-            if gold == "greet":
+            if gold == "greeting":
                 greet_n += 1
                 greet_hit += int(dropped)
     nm = len(mails)
     return {"通": nm, "適合率": tp / n_del if n_del else nan, "再現率": tp / n_y if n_y else nan,
             "本文誤削除": body_fp, "本文誤削除/100通": 100 * body_fp / max(nm, 1), "本文行": body_n,
-            "sig再現率": sig_hit / sig_n if sig_n else nan, "greet再現率": greet_hit / greet_n if greet_n else nan,
-            "部分削除行": partial}
+            "署名再現率": sig_hit / sig_n if sig_n else nan, "挨拶再現率": greet_hit / greet_n if greet_n else nan,
+            "部分削除行": partial, "印の行": flagged}
+
+
+def threshold_scores(m: GoldMail, p, feats: Feats, profile: dict, disabled: Sequence[str] = ()
+                     ) -> list[tuple[float, str, bool]]:
+    """しきい値で決まる行の (消す側の確率, 予測ラベル, 正解が消してよい行か)。規則・構造で決まる行は除く。"""
+    p = valid_proba(p, len(m.lines))
+    out = []
+    for i in range(m.limit):
+        if subject_line(m.lines[i].nb):
+            continue
+        out.append((float(1 - p[i, 0]), LABELS[int(p[i, 1:].argmax()) + 1], m.labels[i] != "body"))
+    return out
+
+
+def cross_calibrated(mails: Sequence[GoldMail], probas, feats, models, *, calibration, n_calib, smooth, seed,
+                     budget=BODY_FP_BUDGET, flag_budget=FLAG_BUDGET):
+    """Score each target with a policy derived exclusively from the independent calibration partition."""
+    import random
+
+    if (not calibration or any(m.split != "calibration" for m in calibration)
+            or {m.idx for m in calibration}.intersection(m.idx for m in mails)):
+        raise ValueError("independent calibration partition required")
+    partitions = provenance(calibration)
+    targets = provenance(mails)
+    if any(set(partitions[k]).intersection(targets[k]) for k in partitions):
+        raise ValueError("calibration overlaps scored rows")
+    sample = random.Random(seed).sample(list(calibration), min(n_calib, len(calibration)))
+    rows = [r for m in sample for r in threshold_scores(
+        m, smooth_proba(probas[m.idx], models[m.idx].trans, models[m.idx].start, smooth), feats[m.idx],
+        PROFILES["training"])]
+    policy = na.calibrate_scores([s for s, _, _ in rows], [label for _, label, _ in rows],
+                                 [y for _, _, y in rows], len(sample), budget=budget,
+                                 flag_budget=flag_budget, conformal=True)
+    return {m.idx: policy for m in mails}
 
 
 def _log(msg: str) -> None:
@@ -2304,6 +2860,8 @@ def _make_embedder(args: argparse.Namespace) -> LineEmbedder | None:
 def cmd_evaluate(args: argparse.Namespace) -> None:
     from sklearn.model_selection import GroupKFold
 
+    if "batch" in args.stats or args.calib_mails:
+        raise ValueError("batch statistics and calibration on evaluation rows are disabled")
     if args.out and not args.overwrite:
         o = Path(args.out)
         for p in (o, o.with_name(o.stem + "_seeds.csv")):
@@ -2312,23 +2870,23 @@ def cmd_evaluate(args: argparse.Namespace) -> None:
     if args.seq:
         importlib.import_module("torch")  # 事前の依存確認
     t0 = time.time()
-    if args.no_sudachi:
-        set_sudachi("off")
     print(EVAL_CONDITIONS)
     gold = load_gold(Path(args.gold_dir))
-    dev = [m for m in gold if m.split != "test"]
-    test = [m for m in gold if m.split == "test"]
-    dev_groups = [_group(m, args.group) for m in dev]
-    folds = list(GroupKFold(n_splits=args.folds).split(list(range(len(dev))), groups=dev_groups))
-    # 分割の一覧。最後は「dev 全部で学習 → test を予測」
-    parts = [("dev", [dev[i] for i in tr], [dev[i] for i in va]) for tr, va in folds]
-    if test:
-        parts.append(("test", dev, test))
+    train = [m for m in gold if m.split == "train"]
+    holdout = [m for m in gold if m.split == "dev"]
+    gold = train + holdout
+    dev_groups = [_group(m, args.group) for m in train]
+    n_splits = min(args.folds, len(set(dev_groups)))
+    if n_splits < 2:
+        raise SystemExit(f"[中止] 分割の単位（{args.group}）の種類が 2 未満で、交差検証ができません")
+    folds = list(GroupKFold(n_splits=n_splits).split(list(range(len(train))), groups=dev_groups))
+    # train 内 OOF と、train 全体で学習したモデルによる独立 dev 評価。
+    parts = [("train_oof", [train[i] for i in tr], [train[i] for i in va]) for tr, va in folds]
+    if holdout:
+        parts.append(("dev", train, holdout))
     group_of = lambda m: _group(m, args.group)  # noqa: E731
-    _log(f"ゴールド {len(gold)} 通（dev {len(dev)}・test {len(test)}）。分割の単位: {args.group}・{args.folds} 分割・"
+    _log(f"ゴールド {len(gold)} 通（train {len(train)}・holdout {len(holdout)}）。分割の単位: {args.group}・{args.folds} 分割・"
          f"並列 {args.jobs}")
-    if "ja" in args.feature_sets:
-        _log(f"日本語の特徴量: 品詞（Sudachi）{'あり ' + _SUDACHI['version'] if sudachi_tokenizer() else 'なし'}")
 
     # 重ねる確率の列は、ラベルだけに依存する（行頻度・シードに依存しない）ので、分割ごとに 1 回だけ作る
     ng_cache = []
@@ -2347,29 +2905,34 @@ def cmd_evaluate(args: argparse.Namespace) -> None:
             emb_cache.append((tr_e, tg_e))
             _log(f"  埋め込みの MLP（分割 {len(emb_cache)}/{len(parts)}）: 累計 {time.time() - t0:.0f} 秒")
 
-    batch_stats = LineStats.build((m.text, m.sender) for m in gold)
     feat_cache: dict[tuple, dict] = {}
     variants = ([("改良前", 0.0, False)] + [(f"平滑化{w}", w, False) for w in args.smooth]
                 + [("文単位", 0.0, True)] + [(f"平滑化{w}+文単位", w, True) for w in args.smooth])
     seq_variants = [("系列(BiGRU)", 0.0, False), ("系列(BiGRU)+文単位", 0.0, True)]
     protects = {"on": [True], "off": [False], "both": [True, False]}[args.protect]
-    stacks = [("LGB", False)] + ([("LGB+埋め込み", True)] if embedder is not None else [])
+    stacks = ([("LGB", False, False)] + ([("LGB+埋め込み", True, False)] if embedder is not None else [])
+              + ([("LGB+構成比", False, True)] if args.mail_share else []))
+    crf_variants = [("CRF平均", 0.0, False)]
+    work_dir = Path(args.out).resolve().parent if args.out else Path.cwd()
+    mail_cache: dict[tuple, tuple] = {}
+    thresholds = [*args.threshold, "auto", "auto-label"]
+    audits = [False, True] if args.rule_audit else [False]
     rows = []
     for seed in range(args.seeds):
         for stats_mode in args.stats:
             for fs in args.feature_sets:
                 for kind in args.models:
-                    for comp, use_emb in stacks:
-                        probas: dict[str, dict[int, Any]] = {"dev": {}, "test": {}}
-                        probas_seq: dict[str, dict[int, Any]] = {"dev": {}, "test": {}}
-                        models: dict[str, dict[int, NoiseModel]] = {"dev": {}, "test": {}}
-                        feats_all: dict[str, dict[int, Feats]] = {"dev": {}, "test": {}}
+                    for comp, use_emb, use_mail in stacks:
+                        probas: dict[str, dict[int, Any]] = {"train_oof": {}, "dev": {}}
+                        probas_seq: dict[str, dict[int, Any]] = {"train_oof": {}, "dev": {}}
+                        probas_crf: dict[str, dict[int, Any]] = {"train_oof": {}, "dev": {}}
+                        models: dict[str, dict[int, NoiseModel]] = {"train_oof": {}, "dev": {}}
+                        models_crf: dict[str, dict[int, NoiseModel]] = {"train_oof": {}, "dev": {}}
+                        do_crf = args.crf and kind == "lightgbm" and args.rounds is None
+                        feats_all: dict[str, dict[int, Feats]] = {"train_oof": {}, "dev": {}}
                         do_seq = args.seq and kind == "lightgbm"
                         for p_i, (name, tr, tg) in enumerate(parts):
-                            if stats_mode == "batch":
-                                st, sid = batch_stats, "batch"
-                            else:
-                                st, sid = LineStats.build((m.text, m.sender) for m in tr), f"unseen{p_i}"
+                            st, sid = LineStats.build((m.text, m.sender) for m in tr), f"unseen{p_i}"
                             fc = feat_cache.setdefault((sid, fs), {})
                             fc.update(_feats_for([m for m in tr if m.idx not in fc], st, fs, jobs=args.jobs))
                             # unseen の評価側は、学習側の行頻度に、そのメール自身の分だけを足す（run と同じく「自分を含む」）
@@ -2379,15 +2942,32 @@ def cmd_evaluate(args: argparse.Namespace) -> None:
                             st_tr, st_tg = {"ng": tr_ng}, {"ng": tg_ng}
                             if use_emb:
                                 st_tr["emb"], st_tg["emb"] = emb_cache[p_i]
+                            if use_mail:
+                                key = (sid, fs, p_i)
+                                if key not in mail_cache:
+                                    mail_cache[key] = mail_share_features(tr, tg, [group_of(m) for m in tr], fc,
+                                                                          tr_ng, tg_ng)[:2]
+                                st_tr["mail"], st_tg["mail"] = mail_cache[key]
                             t1 = time.time()
                             # 木の数は、分割ごとに、その学習側の中で、評価と同じ単位で取り分けた検証で、打ち切りにより決める
                             model = fit_on(tr, fc, st_tr, kind=kind, seed=seed, feature_set=fs,
-                                           rounds=LGB_ROUNDS if args.no_early_stop else None, group_of=group_of)
+                                           rounds=args.rounds, group_of=group_of, tune=args.tune,
+                                           tune_time=args.tune_time)
+                            if args.rule_audit:
+                                model.info["rule_audit"], model.info["disabled_rules"] = audit_mail_rules(
+                                    tr, fc, PROFILES["training"])
                             for m in tg:
                                 probas[name][m.idx] = model.booster_proba(fc[m.idx], _stacked_for(st_tg, m.idx))
                                 models[name][m.idx] = model
                                 feats_all[name][m.idx] = fc[m.idx]
                             msg = f"木 {model.info['rounds']} 本"
+                            if do_crf:
+                                cm = attach_crf(model, tr, fc, work_dir=work_dir, weight=args.crf_weight,
+                                                group_of=group_of)
+                                for m in tg:
+                                    probas_crf[name][m.idx] = cm.blend(probas[name][m.idx], fc[m.idx])
+                                    models_crf[name][m.idx] = cm
+                                msg += "・CRF"
                             if do_seq:
                                 oof = oof_booster(tr, fc, st_tr, kind=kind, seed=seed, feature_set=fs,
                                                   rounds=model.info["rounds"], group_of=group_of)
@@ -2397,32 +2977,36 @@ def cmd_evaluate(args: argparse.Namespace) -> None:
                                 msg += f"・BiGRU {int(w['epochs'])} エポック"
                             _log(f"    {stats_mode}・{fs}・{kind}・{comp}・分割 {p_i + 1}/{len(parts)}: {msg}・"
                                  f"{time.time() - t1:.0f} 秒（累計 {time.time() - t0:.0f} 秒）")
-                        sources = [(probas, variants)] + ([(probas_seq, seq_variants)] if do_seq else [])
-                        for part, mails in (("dev", dev), ("test", test)):
+                        sources = ([(probas, variants, models)] + ([(probas_seq, seq_variants, models)] if do_seq else [])
+                                   + ([(probas_crf, crf_variants, models_crf)] if do_crf else []))
+                        for part, mails in (("train_oof", train), ("dev", holdout)):
                             if not mails:
                                 continue
-                            for src, vs in sources:
+                            for src, vs, mdl in sources:
                                 for vname, w_s, ss in vs:
                                     for pc in protects:
-                                        for th in args.threshold:
-                                            r = score_mails(mails, src[part], feats_all[part], models[part],
-                                                            threshold=th, smooth=w_s, sentence_split=ss,
-                                                            protect_chat=pc)
-                                            rows.append({"part": part, "行頻度": stats_mode, "特徴量": fs,
-                                                         "モデル": kind, "構成": comp, "変更": vname,
-                                                         "会話文の保護": "あり" if pc else "なし", "しきい値": th,
-                                                         "seed": seed, **r})
+                                        for ra in audits:
+                                            for th in thresholds:
+                                                th_name = th
+                                                r = score_mails(mails, src[part], feats_all[part], mdl[part],
+                                                                threshold=th, smooth=w_s, sentence_split=ss,
+                                                                protect_chat=pc, rule_audit=ra)
+                                                rows.append({"part": part, "行頻度": stats_mode, "特徴量": fs,
+                                                             "モデル": kind, "構成": comp, "変更": vname,
+                                                             "会話文の保護": "あり" if pc else "なし",
+                                                             "規則の点検": "あり" if ra else "なし", "しきい値": th_name,
+                                                             "seed": seed, **r})
                         _log(f"  seed {seed}・{stats_mode}・{fs}・{kind}・{comp}: {time.time() - t0:.0f} 秒")
 
     import pandas as pd
 
     df = pd.DataFrame(rows)
-    keys = ["part", "行頻度", "特徴量", "モデル", "構成", "変更", "会話文の保護", "しきい値"]
+    keys = ["part", "行頻度", "特徴量", "モデル", "構成", "変更", "会話文の保護", "規則の点検", "しきい値"]
     agg = df.groupby(keys, sort=False).agg(
         適合率=("適合率", "mean"), 再現率=("再現率", "mean"), 再現率sd=("再現率", "std"),
         本文誤削除=("本文誤削除", "mean"), 本文誤削除per100=("本文誤削除/100通", "mean"),
-        sig再現率=("sig再現率", "mean"), greet再現率=("greet再現率", "mean"),
-        部分削除行=("部分削除行", "mean")).reset_index()
+        署名再現率=("署名再現率", "mean"), 挨拶再現率=("挨拶再現率", "mean"),
+        部分削除行=("部分削除行", "mean"), 印の行=("印の行", "mean")).reset_index()
     with pd.option_context("display.width", 240, "display.max_rows", 1000, "display.float_format", "{:.4f}".format):
         print(f"\n{args.seeds} シード平均（構成の比較は、本文誤削除が同じくらいになるしきい値どうしで行う）\n")
         print(agg.to_string(index=False))
@@ -2435,17 +3019,114 @@ def cmd_evaluate(args: argparse.Namespace) -> None:
     print(f"所要 {time.time() - t0:.0f} 秒")
 
 
+POLICY_VERSION = "mail-noise-policy-v2"
+
+
+def load_policy_file(path: Path, model: NoiseModel | None) -> dict:
+    """calibrate の方針ファイル。別のモデルのために作ったものは使わない（モデルの meta.json の識別値で照合）。"""
+    if model is None:
+        raise SystemExit("[中止] --policy は --model と一緒に指定してください")
+    d = json.loads(path.read_text(encoding="utf-8"))
+    if d.get("version") != POLICY_VERSION:
+        raise SystemExit(f"[中止] 方針ファイルの版が違います: {d.get('version')}")
+    if d.get("model_meta_sha256") != model.meta_digest:
+        raise SystemExit("[中止] 方針ファイルは、別のモデルのために作られています（meta.json の識別値が違う）")
+    if (d.get("split") != "calibration" or d.get("mode") not in {"global", "label"}
+            or d.get("smooth") != model.info.get("smooth", 0.0)
+            or d.get("profile") not in PROFILES or type(d.get("n_mails")) is not int or d["n_mails"] <= 0
+            or not isinstance(d.get("disabled_rules"), list)
+            or not all(isinstance(r, str) for r in d["disabled_rules"])
+            or not isinstance(d.get("rule_audit"), dict)):
+        raise ValueError("invalid independent calibration metadata")
+    for name in ("budget", "flag_budget"):
+        value = d.get(name)
+        if type(value) not in (float, int) or not math.isfinite(value) or value < 0:
+            raise ValueError("invalid calibration budget")
+    if (not isinstance(d.get("policy"), dict) or
+            (not d["policy"].get("remove_at_by_label") and d["policy"].get("remove_at") != nd.NO_REMOVE)):
+        raise ValueError("calibrated label thresholds required")
+    global_policy = DecisionPolicy.from_dict(d["policy"])
+    if d["mode"] == "label" and not isinstance(d.get("policy_label"), dict):
+        raise ValueError("label policy required")
+    if d.get("policy_label") is not None:
+        local = DecisionPolicy.from_dict(d["policy_label"])
+        if not local.remove_at_by_label and local.remove_at != nd.NO_REMOVE:
+            raise ValueError("calibrated label thresholds required")
+        if any(local.threshold(lab) < global_policy.threshold(lab) for lab in REMOVE):
+            raise ValueError("label override bypasses calibration")
+    return d
+
+
+def provenance(mails):
+    def digest(text):
+        return hashlib.sha256(" ".join(nfkc(text).casefold().split()).encode()).hexdigest()
+    return {"texts": sorted({digest(m.text) for m in mails}),
+            "senders": sorted({digest(alias) for m in mails for alias in (m.sender, *m.sender_aliases) if alias.strip()})}
+
+
+def cmd_calibrate(args: argparse.Namespace) -> None:
+    """対象データ（正解付き。gold_sample.parquet と gold_labels.json の形）で、しきい値と強制規則を決め直す。
+    モデルは学習し直さない。しきい値は分割コンフォーマル方式で決める。適用条件と独立評価を要する。"""
+    out = Path(args.out)
+    if out.exists() and not args.overwrite:
+        raise SystemExit(f"[中止] 出力が既にあります: {out}（上書きするなら --overwrite）")
+    model = NoiseModel.load(Path(args.model), Path(args.model_sums))
+    profile = PROFILES[args.profile]
+    gold = [m for m in load_gold(Path(args.gold_dir)) if m.split == "calibration"]
+    prior = model.info.get("training_provenance")
+    if not gold or not prior or not prior.get("texts"):
+        raise ValueError("independent calibration rows and training provenance required")
+    if any(set(values).intersection(prior[key]) for key, values in provenance(gold).items()):
+        raise ValueError("calibration overlaps training data")
+    feats = _feats_for(gold, LineStats.build([]), model.feature_set, add_self=True, jobs=args.jobs)
+    audit, disabled = audit_mail_rules(gold, feats, profile, min_precision=args.rule_precision)
+    smooth = float(model.info.get("smooth", 0.0))
+    probabilities = {m.idx: model.predict(feats[m.idx], [ln.text for ln in m.lines], smooth=smooth) for m in gold}
+    rows = [r for m in gold for r in threshold_scores(m, probabilities[m.idx], feats[m.idx], profile, disabled)]
+    scores, labels, noise = [r[0] for r in rows], [r[1] for r in rows], [r[2] for r in rows]
+    n = len(gold)
+    pol = na.calibrate_scores(scores, labels, noise, n, budget=args.budget, flag_budget=args.flag_budget, conformal=True)
+    pol_label = (na.calibrate_scores(scores, labels, noise, n, budget=args.budget, flag_budget=args.flag_budget,
+                                     per_label=True) if n >= args.min_mails_per_label else None)
+    if pol_label is not None:
+        bounds = {lab: max(pol.threshold(lab), pol_label.threshold(lab)) for lab in REMOVE}
+        pol_label = DecisionPolicy(max(pol.remove_at, pol_label.remove_at), pol_label.flag_at, bounds)
+    selected = pol_label if args.label_thresholds and pol_label else pol
+    removed = []
+    for m in gold:
+        decisions = decide_lines(m.lines, probabilities[m.idx], feats[m.idx].col("header.address_continued"),
+                                 profile=profile, threshold=selected, structural=structural_lines(m.lines, m.units),
+                                 disabled_rules=disabled, offline=True)
+        removed.extend((not decisions[i].keep, m.labels[i] != "body") for i in range(m.limit)
+                       if not subject_line(m.lines[i].nb))
+    body_fp = sum(1 for dropped, y in removed if dropped and not y)
+    recall = sum(1 for dropped, y in removed if dropped and y) / max(sum(noise), 1)
+    d = {"version": POLICY_VERSION, "split": "calibration", "smooth": smooth, "model_meta_sha256": model.meta_digest, "created": datetime.now().isoformat(
+        timespec="seconds"), "n_mails": n, "budget": args.budget, "flag_budget": args.flag_budget,
+         "profile": args.profile, "mode": "label" if pol_label and args.label_thresholds else "global",
+         "policy": pol.to_dict(), "policy_label": pol_label.to_dict() if pol_label else None,
+         "rule_audit": audit, "disabled_rules": disabled,
+         "fit_on_calibration_data": {"recall": round(recall, 4), "body_fp_per100": round(100 * body_fp / max(n, 1), 2)}}
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(json.dumps({k: d[k] for k in ("n_mails", "policy", "disabled_rules", "fit_on_calibration_data")},
+                     ensure_ascii=False))
+    print(f"書き出し: {out}（run の --policy で使う）")
+
+
 def cmd_train(args: argparse.Namespace) -> None:
     out = Path(args.out)
     if out.exists() and (not out.is_dir() or any(out.iterdir())) and not args.overwrite:
         raise SystemExit(f"[中止] 出力フォルダが空ではありません: {out}（上書きするなら --overwrite）")
     if args.seq:
         importlib.import_module("torch")
+    if args.crf and importlib.util.find_spec("pycrfsuite") is None:
+        raise SystemExit("[中止] CRF には python-crfsuite が要ります（pip install python-crfsuite。使わないなら --no-crf）")
     t0 = time.time()
-    if args.no_sudachi:
-        set_sudachi("off")
     gold = load_gold(Path(args.gold_dir))
-    mails = [m for m in gold if not (args.dev_only and m.split == "test")]
+    mails = [m for m in gold if m.split == "train"]
+    if not mails or args.seq and args.crf:
+        raise ValueError("train rows required; choose at most one sequence component")
     group_of = lambda m: _group(m, args.group)  # noqa: E731
     groups = [group_of(m) for m in mails]
     tr_ng, _, full_ng = ngram_features(mails, [], groups)
@@ -2462,20 +3143,39 @@ def cmd_train(args: argparse.Namespace) -> None:
     stats = LineStats.build((m.text, m.sender) for m in mails)
     feats = _feats_for(mails, stats, args.feature_set, jobs=args.jobs)
     _log(f"特徴量: {time.time() - t0:.0f} 秒")
+    mail_full = None
+    if args.mail_share:
+        stacked["mail"], _, mail_full = mail_share_features(mails, [], groups, feats, tr_ng, {})
     model = fit_on(mails, feats, stacked, kind="lightgbm", seed=args.seed, feature_set=args.feature_set,
-                   ngram=full_ng, early_stop=not args.no_early_stop, group_of=group_of)
+                   ngram=full_ng, rounds=args.rounds, group_of=group_of, tune=args.tune, tune_time=args.tune_time)
+    audit, disabled = audit_mail_rules(mails, feats, PROFILES["training"])
+    model.info["training_provenance"] = provenance(mails)
+    model.info["policy_source"] = "train_oof_diagnostic"
+    model.info["rule_audit"] = audit
+    model.info["disabled_rules"] = disabled if args.rule_audit else []
     model.emb = emb_head
+    model.mail = mail_full
     _log(f"LightGBM（木 {model.info['rounds']} 本）: {time.time() - t0:.0f} 秒")
+    if args.crf and not model.cv:
+        _log("CRF: --rounds を指定したため付けない（交差検証の確率が無い）")
+    elif args.crf:
+        out.mkdir(parents=True, exist_ok=True)
+        model = attach_crf(model, mails, feats, work_dir=out, weight=args.crf_weight, group_of=group_of)
+        _log(f"CRF（重み {model.crf_weight}）: {time.time() - t0:.0f} 秒")
+    model.info["policy_mode"] = "label" if args.label_thresholds else "global"
     if args.seq:
         oof = oof_booster(mails, feats, stacked, kind="lightgbm", seed=args.seed, feature_set=args.feature_set,
                           rounds=model.info["rounds"], group_of=group_of)
         model.seq = fit_seq(mails, oof, feats, seed=args.seed, group_of=group_of, log=_log)
         _log(f"BiGRU: {time.time() - t0:.0f} 秒")
-    use_sudachi = args.feature_set == "ja" and sudachi_tokenizer() is not None
+    if args.threshold is not None:
+        pol = DecisionPolicy.from_dict(model.info.get("policy"))
+        model.info["policy"] = DecisionPolicy(max(args.threshold, pol.remove_at), pol.flag_at, pol.remove_at_by_label).to_dict()
+    model.info["threshold"] = DecisionPolicy.from_dict(model.info.get("policy")).remove_at
     model.info.update({
-        "trained_on": f"{len(mails)} 通（{Path(args.gold_dir).name}）", "threshold": args.threshold,
+        "trained_on": f"{len(mails)} 通（{Path(args.gold_dir).name}）",
         "smooth": args.smooth, "created": datetime.now().isoformat(timespec="seconds"),
-        "sudachi": use_sudachi, "sudachi_version": _SUDACHI["version"] if use_sudachi else "",
+        "sudachi_version": "",
         "embed": ({"name": embedder.model_dir.name, "digest": embedder.digest, "prefix": embedder.prefix,
                    "max_chars": EMB_MAX_CHARS} if embedder is not None else None),
         "seq": bool(args.seq), "libs": _lib_versions(), "train_seconds": round(time.time() - t0)})
@@ -2856,6 +3556,7 @@ class Message:
     parent_basis: str = ""       # header（In-Reply-To）/ quote（引用の照合）/ quote_chain（引用の連なり）/ subject
     n_lines: int = 0
     n_removed: int = 0
+    n_flagged: int = 0
     quoted_extra: str = ""       # 引用が手元のメールと重複したが、引用側にだけあった記述（duplicate_extra）
     status: str = "ok"           # ok / segment_failed（引用の分割に失敗。全体を 1 通として扱った）/
                                  # noise_failed（分類に失敗。何も消していない）/ noise_skipped（長すぎて分類しない）
@@ -3019,7 +3720,6 @@ def _run_features(todo: Sequence[tuple], stats: LineStats, feature_set: str, job
     out: dict[str, Feats] = {}
     items = [(r.key, r.source, lines, units, meta.sender.key()) for r, lines, units, meta, _ in todo]
     if jobs > 1 and len(items) >= 64 and _can_fork():
-        sudachi_tokenizer()
         _POOL.update(items=items, stats=stats, fs=feature_set)
         try:
             with multiprocessing.get_context("fork").Pool(jobs) as pool:
@@ -3048,12 +3748,14 @@ def _run_feat_worker(i: int) -> tuple[str, str, Feats | None, tuple[str, str] | 
         return key, source, None, (type(e).__name__, str(e)[:300])
 
 
-def process(raws: Sequence[RawMail], *, model: NoiseModel | None, profile: Profile, threshold: float,
+def process(raws: Sequence[RawMail], *, model: NoiseModel | None, profile: Profile, threshold: float | DecisionPolicy,
             smooth: float, sentence_split: bool, match_threshold: float, jobs: int = 1, chunk: int = 500,
             max_lines: int = 5000, failures: list[dict] | None = None,
             participants_extra: Iterable[str] = (), prior: Iterable[dict] | None = None,
-            hasher: Any = None, keep_latest_only: bool = False) -> RunResult:
-    """participants_extra: 全メールの参加者に足すアドレス（メールボックスの持ち主）。
+            hasher: Any = None, keep_latest_only: bool = False,
+            disabled_rules: Iterable[str] = (), offline: bool = False) -> RunResult:
+    """disabled_rules: 止める強制規則（モデルの規則の点検、または calibrate の方針ファイルの結果）。
+    participants_extra: 全メールの参加者に足すアドレス（メールボックスの持ち主）。
     prior/hasher: 過去の取り込みのメール（PriorIndex の項目）と、4-gram・アドレスのハッシュ関数。
     引用が過去のメールと一致し、参加者の条件を満たせば、未照合の引用にせず参照にする。
     keep_latest_only: 後のメールが前のメールを丸ごと引用し、参加者が同じかそれ以上なら、引用を参照に置き換えず
@@ -3086,7 +3788,7 @@ def process(raws: Sequence[RawMail], *, model: NoiseModel | None, profile: Profi
     stats = LineStats.build((r.body, meta.sender.key()) for r, _, _, meta in parsed)
 
     def keep_all(lines: Sequence[Line], structural: set[int]) -> list[Decision]:
-        return [Decision(False, "qhdr", 1.0, "structure:header", "", ln.text) if i in structural
+        return [Decision(False, "quote_header", 1.0, "structure:header", "", ln.text) if i in structural
                 else Decision(True, "body", 0.0, "no-model", ln.body, "") for i, ln in enumerate(lines)]
 
     # 分類: まとめて処理する（特徴量は並列、埋め込みはまとめて計算）。メモリを使い切らないよう、chunk 通ずつ
@@ -3096,11 +3798,15 @@ def process(raws: Sequence[RawMail], *, model: NoiseModel | None, profile: Profi
         part = parsed[c0:c0 + chunk]
         todo = []
         for r, lines, units, meta in part:
-            structural = {k for u in units for k in u.header_lines}
+            if model is not None and r.key in seg_status:
+                decisions[r.key] = keep_all(lines, set())
+                continue
+            structural = ({k for u in units for k in u.header_lines} if model is None
+                          else structural_lines(lines, units))
             if model is None or not lines:
                 decisions[r.key] = keep_all(lines, structural)
             elif len(lines) > max_lines:
-                decisions[r.key] = keep_all(lines, structural)
+                decisions[r.key] = keep_all(lines, set())
                 noise_status[r.key] = "noise_skipped"
             else:
                 todo.append((r, lines, units, meta, structural))
@@ -3109,23 +3815,27 @@ def process(raws: Sequence[RawMail], *, model: NoiseModel | None, profile: Profi
         feats_by = _run_features(todo, stats, model.feature_set, jobs, failures)
         try:
             model.warm([ln.text for r, lines, *_ in todo if r.key in feats_by for ln in lines])
-        except Exception as e:      # 埋め込みをまとめて計算できない → 1 通ずつ計算させる（下の try で個別に失敗を記録）
+        except Exception as e:  # noqa: BLE001 - Preserve mail content on embedding failure.
             failures.append(_error_row("（まとめた埋め込み）", "embed", e))
+            for r, lines, *_ in todo:
+                decisions[r.key] = keep_all(lines, set())
+                noise_status[r.key] = "noise_failed"
+            continue
         for r, lines, units, meta, structural in todo:
             if r.key not in feats_by:          # 特徴量の計算に失敗（failures に記録済み）
-                decisions[r.key] = keep_all(lines, structural)
+                decisions[r.key] = keep_all(lines, set())
                 noise_status[r.key] = "noise_failed"
                 continue
             try:
                 feats = feats_by[r.key]
                 proba = model.predict(feats, [ln.text for ln in lines], smooth=smooth)
-                decisions[r.key] = decide_lines(lines, proba, feats.col("hdr_addr_cont"), profile=profile,
+                decisions[r.key] = decide_lines(lines, proba, feats.col("header.address_continued"), profile=profile,
                                                 threshold=threshold, sentence_split=sentence_split,
-                                                structural=structural)
+                                                structural=structural, disabled_rules=disabled_rules, offline=offline)
             except Exception as e:
                 # 分類に失敗したメールは、何も消さずに残す（黙って本文を失わない）
                 failures.append(_error_row(r.source, "noise", e, r.key))
-                decisions[r.key] = keep_all(lines, structural)
+                decisions[r.key] = keep_all(lines, set())
                 noise_status[r.key] = "noise_failed"
     if model is not None and model.emb is not None:
         model.emb.embedder.save_cache()
@@ -3139,18 +3849,22 @@ def process(raws: Sequence[RawMail], *, model: NoiseModel | None, profile: Profi
         for u_i, u in enumerate(units):
             for k in u.header_lines + u.lines + u.context_lines:
                 d = ds[k]
-                if d.removed_text:
-                    removed.append({"key": r.key, "unit": u_i, "line": k, "label": d.label, "reason": d.reason,
-                                    "score": round(d.score, 3), "text": d.removed_text})
+                if d.removed_text or d.flag:
+                    removed.append({"key": r.key, "unit": u_i, "line": k,
+                                    "action": "flag" if d.keep and not d.removed_text else "remove",
+                                    "label": d.label, "reason": d.reason, "score": round(d.score, 3),
+                                    "text": d.removed_text or lines[k].text})
 
         def kept(idx: Sequence[int], ds: list[Decision] = ds) -> str:
             return "\n".join(ds[k].kept_text for k in idx if ds[k].keep and ds[k].kept_text)
 
         new = units[0]
         ctx = kept(new.context_lines)
-        messages[r.key] = Message(key=r.key, source=r.source, meta=meta, text=kept(new.lines),
+        text = display_text(r.body) if r.key in seg_status else kept(new.lines)
+        messages[r.key] = Message(key=r.key, source=r.source, meta=meta, text=text,
                                   context="\n".join("> " + t for t in ctx.split("\n") if t),
                                   n_lines=len(lines), n_removed=sum(1 for d in ds if not d.keep),
+                                  n_flagged=sum(1 for d in ds if d.keep and d.flag),
                                   status="+".join(x for x in (seg_status.get(r.key), noise_status.get(r.key)) if x)
                                   or "ok", origin_id=r.origin_id,
                                   participants=participants_of(meta, participants_extra))
@@ -3396,13 +4110,24 @@ def cmd_run(args: argparse.Namespace) -> None:
     failures: list[dict] = []
     raws = iter_inputs(Path(args.input), overrides, args.sheet, failures)
     # しきい値・平滑化の重みは、指定が無ければ、学習時にモデルへ保存した値を使う
+    pol_file = load_policy_file(Path(args.policy), model) if args.policy else None
+    disabled = (pol_file["disabled_rules"] if pol_file else model.info.get("disabled_rules", []) if model else [])
+    if pol_file and (args.threshold is not None or pol_file["profile"] != args.profile
+                     or args.smooth not in (None, pol_file["smooth"])):
+        raise SystemExit("[中止] calibrated policy conflicts with threshold or profile")
+    if args.threshold is None and pol_file:
+        key = "policy_label" if pol_file.get("mode") == "label" and pol_file.get("policy_label") else "policy"
+        args.threshold = DecisionPolicy.from_dict(pol_file[key])
     if args.threshold is None:
-        args.threshold = float(model.info.get("threshold", 0.9)) if model else 0.9
+        # 学習時に交差検証で決めた判定の方針（消す・印を付ける）。古いモデルは保存したしきい値だけ
+        key = "policy_label" if model and model.info.get("policy_mode") == "label" else "policy"
+        args.threshold = (DecisionPolicy.from_dict(model.info[key]) if model and model.info.get(key)
+                          else float(model.info.get("threshold", 0.9)) if model else 0.9)
     if args.smooth is None:
         args.smooth = float(model.info.get("smooth", 0.0)) if model else 0.0
     res = process(raws, model=model, profile=PROFILES[args.profile], threshold=args.threshold, smooth=args.smooth,
                   sentence_split=args.sentence_split, match_threshold=args.match_threshold, jobs=args.jobs,
-                  max_lines=args.max_lines, failures=failures)
+                  max_lines=args.max_lines, failures=failures, disabled_rules=disabled, offline=bool(pol_file))
     esc = not args.no_csv_escape
     conv = conversation_rows(res.messages)
     thread_of = {r["key"]: r["thread_id"] for r in conv}
@@ -3416,7 +4141,7 @@ def cmd_run(args: argparse.Namespace) -> None:
                  "bcc": "; ".join(a.label() for a in m.meta.bcc), "subject": m.meta.subject,
                  "message_id": m.meta.message_id, "in_reply_to": m.meta.in_reply_to,
                  "attachments": "; ".join(m.meta.attachments), "meta_origin": m.meta.origin, "parent": m.parent,
-                 "parent_basis": m.parent_basis, "n_lines": m.n_lines, "n_removed": m.n_removed,
+                 "parent_basis": m.parent_basis, "n_lines": m.n_lines, "n_removed": m.n_removed, "n_flagged": m.n_flagged,
                  "text_chars": len(m.text), "status": m.status} for m in res.messages]
     _write_csv(out / "messages.csv", msg_rows, list(msg_rows[0].keys()) if msg_rows else ["key"], escape=esc)
     _write_csv(out / "conversation.csv", conv,
@@ -3425,14 +4150,15 @@ def cmd_run(args: argparse.Namespace) -> None:
     _write_csv(out / "segments.csv", res.segments,
                ["key", "unit", "kind", "status", "ref", "score", "score_ref", "from", "date", "subject", "text"],
                escape=esc)
-    _write_csv(out / "removed.csv", res.removed, ["key", "unit", "line", "label", "reason", "score", "text"],
+    _write_csv(out / "removed.csv", res.removed, ["key", "unit", "line", "action", "label", "reason", "score", "text"],
                escape=esc)
     _write_csv(out / "failed.csv", res.failures, ["key", "source", "stage", "error", "message"], escape=esc)
     n_orig = sum(1 for m in res.messages if not m.restored)
     run = {"version": VERSION, "input": str(args.input), "n_input": len(raws), "n_messages": n_orig,
            "n_restored": len(res.messages) - n_orig, "n_threads": len({r["thread_id"] for r in conv}),
            "quoted": dict(Counter(s["status"] for s in res.segments if s["kind"] == "quoted")),
-           "profile": args.profile, "threshold": args.threshold, "smooth": args.smooth,
+           "profile": args.profile, "smooth": args.smooth,
+           "threshold": args.threshold.to_dict() if isinstance(args.threshold, DecisionPolicy) else args.threshold,
            "sentence_split": args.sentence_split, "match_threshold": args.match_threshold,
            "model": str(args.model or "なし"), "model_info": model.info if model else {},
            "parent_basis": dict(Counter(m.parent_basis or "（なし）" for m in res.messages)),
@@ -3466,7 +4192,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     r.add_argument("--profile", choices=sorted(PROFILES), default="evidence")
     r.add_argument("--model-sums", default="",
                    help="モデルのフォルダの外に保管した SHA256SUMS（train が出力したものを、信頼できる場所に複写しておく）")
-    r.add_argument("--threshold", type=float, default=None, help="省略時は、モデルに保存した値（無ければ 0.9）")
+    r.add_argument("--threshold", type=lambda value: nd.checked_threshold(float(value)), default=None, help="省略時は、モデルに保存した値（無ければ 0.9）")
+    r.add_argument("--policy", default="", help="calibrate が作った方針ファイル（対象データで決め直したしきい値・止める規則）")
     r.add_argument("--smooth", type=float, default=None,
                    help="行の並びの平滑化の重み（0〜1）。省略時は、モデルに保存した値（無ければ 0）")
     r.add_argument("--sentence-split", action="store_true", help="挨拶と本文が同居する行で、挨拶の文だけを落とす")
@@ -3481,33 +4208,67 @@ def main(argv: Sequence[str] | None = None) -> None:
     r.add_argument("--overwrite", action="store_true")
     r.set_defaults(func=cmd_run)
 
+    c = sub.add_parser("calibrate", help="対象データ（正解付き）で、しきい値と強制規則を決め直す（学習し直さない）")
+    c.add_argument("--model", required=True)
+    c.add_argument("--model-sums", required=True)
+    c.add_argument("--gold-dir", required=True, help="対象データ（gold_sample.parquet と gold_labels.json の形）")
+    c.add_argument("--out", required=True, help="方針ファイル（.json）")
+    c.add_argument("--profile", choices=sorted(PROFILES), default="evidence")
+    c.add_argument("--budget", type=float, default=BODY_FP_BUDGET, help="本文誤削除の予算（100 通あたりの行数）")
+    c.add_argument("--flag-budget", type=float, default=FLAG_BUDGET)
+    c.add_argument("--rule-precision", type=float, default=0.98, help="強制規則に求める適合率")
+    c.add_argument("--label-thresholds", action="store_true", help="ラベルごとのしきい値を run の既定にする")
+    c.add_argument("--min-mails-per-label", type=int, default=200,
+                   help="ラベルごとのしきい値を作る最小の通数（少ないと過適合するので作らない）")
+    c.add_argument("--jobs", type=int, default=default_jobs())
+    c.add_argument("--overwrite", action="store_true")
+    c.set_defaults(func=cmd_calibrate)
+
     t = sub.add_parser("train", help="目視ゴールドで学習し、モデルのフォルダを作る")
     t.add_argument("--gold-dir", required=True, help="gold_sample.parquet と gold_labels.json のあるフォルダ")
     t.add_argument("--out", required=True)
-    t.add_argument("--feature-set", choices=FEATURE_SETS, default="ja")
+    t.add_argument("--feature-set", choices=FEATURE_SETS, default="v4")
     t.add_argument("--embed-model", default="", help="埋め込みモデルのフォルダ（例: ruri-v3-30m）。指定すると、埋め込みの MLP を重ねる")
     t.add_argument("--emb-cache", default="", help="埋め込みのキャッシュ（.npz。リポジトリ内・コミットしない場所）")
     t.add_argument("--seq", action="store_true", help="行の並びのモデル（BiGRU）を学習する（torch が要る）")
-    t.add_argument("--no-sudachi", action="store_true", help="Sudachi が入っていても、品詞の特徴量を使わない")
+    t.add_argument("--no-sudachi", action="store_true", help="互換引数。品詞列は常に固定値")
     t.add_argument("--jobs", type=int, default=default_jobs())
-    t.add_argument("--group", choices=("sender", "mail"), default="sender")
-    t.add_argument("--dev-only", action="store_true", help="test を学習に使わない")
+    t.add_argument("--group", choices=("sender", "mail", "corpus"), default="sender")
+    t.add_argument("--rule-audit", action="store_true",
+                   help="強制規則を正解データで点検し、適合率が目標を下回ると言える規則を、このモデルでは止める")
+    t.add_argument("--tune", type=int, default=0, help="LightGBM の設定の候補数（0 で探索しない。既定の設定も候補に入る）")
+    t.add_argument("--tune-time", type=float, default=None, help="探索の時間の上限（秒）")
+    t.add_argument("--dev-only", action="store_true", help="互換引数。学習対象は常に train")
     t.add_argument("--seed", type=int, default=0)
-    t.add_argument("--threshold", type=float, default=0.9)
+    t.add_argument("--threshold", type=lambda value: nd.checked_threshold(float(value)), default=None,
+                   help="消すしきい値を固定する。省略時は、交差検証で本文誤削除の予算（100 通あたり 10 行）から決める")
     t.add_argument("--smooth", type=float, default=0.0)
-    t.add_argument("--no-early-stop", action="store_true", help="打ち切りをせず、木を 400 本で固定する")
+    t.add_argument("--mail-share", action="store_true", help="メールの構成比（メルマガ・自動通知の度合い）を行に重ねる")
+    t.add_argument("--crf", action=argparse.BooleanOptionalAction, default=True,
+                   help="行の並びの CRF を学習し、LightGBM の確率と平均する（--no-crf で外す）")
+    t.add_argument("--crf-weight", type=float, default=None, help="省略時は、内側の交差検証で選ぶ")
+    t.add_argument("--label-thresholds", action="store_true",
+                   help="本文誤削除の予算を予測ラベルの間に配分した、ラベルごとのしきい値を run の既定にする")
+    t.add_argument("--rounds", type=int, default=None,
+                   help="木の本数を固定する。省略時は、内側の交差検証で R@10 が最良の本数を選び、しきい値も決める")
     t.add_argument("--overwrite", action="store_true")
     t.set_defaults(func=cmd_train)
 
     e = sub.add_parser("evaluate", help="改良前と改良後を、同じ分割・同じ行頻度の条件で比べる")
     e.add_argument("--gold-dir", required=True)
-    e.add_argument("--group", choices=("sender", "mail"), default="sender")
+    e.add_argument("--group", choices=("sender", "mail", "corpus"), default="sender",
+                   help="分割の単位。corpus は、学習に使っていないコーパスでの精度（他のデータへの持ち運びやすさ）を測る")
+    e.add_argument("--rule-audit", action="store_true", help="強制規則の点検をかけた判定も比べる")
+    e.add_argument("--calib-mails", type=int, nargs="*", default=[],
+                   help="互換引数。評価データによる校正は R1 では使用不可")
+    e.add_argument("--tune", type=int, default=0, help="分割ごとに LightGBM の設定を探す（候補数）")
+    e.add_argument("--tune-time", type=float, default=None)
     e.add_argument("--folds", type=int, default=5)
     e.add_argument("--seeds", type=int, default=3)
-    e.add_argument("--threshold", type=float, nargs="+", default=[0.9, 0.93, 0.95, 0.97],
+    e.add_argument("--threshold", type=lambda value: nd.checked_threshold(float(value)), nargs="+", default=[0.9, 0.93, 0.95, 0.97],
                    help="複数を指定すると、しきい値ごとに採点する（学習は 1 回。精度と再現率の釣り合いを、同じ本文誤削除で比べる）")
-    e.add_argument("--stats", nargs="+", choices=("batch", "unseen"), default=["batch", "unseen"])
-    e.add_argument("--feature-sets", nargs="+", choices=FEATURE_SETS, default=["plus", "ja"])
+    e.add_argument("--stats", nargs="+", choices=("batch", "unseen"), default=["unseen"], help="unseen のみ。batch は使用不可")
+    e.add_argument("--feature-sets", nargs="+", choices=FEATURE_SETS, default=["v4"])
     e.add_argument("--embed-model", default="", help="指定すると「LGB」と「LGB+埋め込み」を比べる")
     e.add_argument("--emb-cache", default="")
     e.add_argument("--seq", action="store_true", help="行の並びのモデル（BiGRU）も比べる")
@@ -3515,7 +4276,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     e.add_argument("--jobs", type=int, default=default_jobs())
     e.add_argument("--models", nargs="+", choices=("lightgbm", "hgb", "catboost"), default=["lightgbm"])
     e.add_argument("--smooth", nargs="+", type=float, default=[0.5])
-    e.add_argument("--no-early-stop", action="store_true", help="打ち切りをせず、木を 400 本で固定する（以前と同じ）")
+    e.add_argument("--rounds", type=int, default=None, help="木の本数を固定する（省略時は分割ごとに選ぶ）")
+    e.add_argument("--mail-share", action="store_true", help="メールの構成比を重ねた構成も比べる")
+    e.add_argument("--crf", action="store_true", help="CRF と平均した判定も比べる（--rounds を指定しないとき）")
+    e.add_argument("--crf-weight", type=float, default=None, help="CRF の周辺確率の重み（省略時は内側の交差検証で選ぶ）")
     e.add_argument("--protect", choices=("on", "off", "both"), default="both",
                    help="短い会話文の保護（相槌を消さない規則）をかけて採点するか。both は両方を出す")
     e.add_argument("--overwrite", action="store_true")
@@ -3523,8 +4287,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     e.set_defaults(func=cmd_evaluate)
 
     args = ap.parse_args(argv)
-    # BLAS（scikit-learn の LR・MLP）・OpenMP のスレッドも、物理コア数までにする（compute_threads の説明のとおり、
-    # 全論理 CPU だと WSL で極端に遅くなる。n-gram の LR の学習で 17.6 秒 → 4.8 秒を実測）
+    # BLAS と OpenMP のスレッド数は compute_threads の設定に従う。
     n = str(compute_threads())
     for var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
         os.environ.setdefault(var, n)

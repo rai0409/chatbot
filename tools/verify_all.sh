@@ -12,6 +12,25 @@
 #           This script never deletes anything: an old test database folder is moved aside, not removed.
 set -u
 cd "$(dirname "$0")/.."
+# Shared CI/local dependency step. Each source gets a separate, hash-pinned request.
+if [[ ${1:-} == --install-mail-deps ]]; then
+  set -e
+  py=${2:-python}
+  wheelhouse=$(mktemp -d)
+  trap 'rm -rf -- "$wheelhouse"' EXIT
+  grep '^torch==' requirements-mail-torch.lock.txt > "$wheelhouse/cpu.txt"
+  grep -v '^torch==' requirements-mail-torch.lock.txt > "$wheelhouse/pypi.txt"
+  # Disable environment and pip configuration that could add a fallback index.
+  unset PIP_EXTRA_INDEX_URL PIP_FIND_LINKS PIP_NO_INDEX
+  export PIP_CONFIG_FILE=/dev/null
+  download=("$py" -m pip download --only-binary=:all: --no-deps --require-hashes --dest "$wheelhouse")
+  "${download[@]}" --index-url https://download.pytorch.org/whl/cpu -r "$wheelhouse/cpu.txt"
+  "${download[@]}" --index-url https://pypi.org/simple -r "$wheelhouse/pypi.txt" -r requirements-mail-eval.lock.txt
+  "$py" -m pip install --no-index --find-links "$wheelhouse" --only-binary=:all: --no-deps --require-hashes \
+    -r requirements-mail-eval.lock.txt -r requirements-mail-torch.lock.txt
+  "$py" -m pip check
+  exit 0
+fi
 ROOT="$(pwd)"
 LOGS="$ROOT/data/external/verify_logs"; mkdir -p "$LOGS"
 QUICK=0; EVAL=0
@@ -27,8 +46,10 @@ run() {  # run <name> <command...>
 # 1. environment
 if [ ! -x .venv/bin/python ]; then python3 -m venv .venv || { echo "cannot create .venv"; exit 2; }; fi
 PY=.venv/bin/python
-run install-core "$PY" -m pip install -q -r requirements.txt -r requirements-pdf.txt -r requirements-ja.txt \
-  -r requirements-state.txt -r requirements-qdrant.txt -r requirements-anthropic.txt pytest pyflakes -c constraints/linux-py312.txt
+run install-core "$PY" -m pip install --require-hashes -r requirements.lock.txt
+run install-mail bash tools/verify_all.sh --install-mail-deps "$PY"
+run install-checkers "$PY" -m pip install pytest pyflakes -c constraints/linux-py312.txt
+run dependency-check "$PY" -m pip check
 export REQUIRE_OPTIONAL_DEPS=1   # a missing optional package is a failure here, never a silent skip
 
 # 2. tests that need nothing else

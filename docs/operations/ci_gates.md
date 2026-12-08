@@ -113,3 +113,12 @@ reviewed pull request that states why.
   `timeout-minutes` bounds a hung run. Add it to the constraints and the lock first if needed.
 - `pytest.ini` sets the test paths (`tests`, `libs/docextract/tests`) and keeps `即削除/`,
   `data/`, `runs/`, `webui/` and other non-test folders out of collection.
+
+Mail 評価の追加依存は Linux x86_64 / Python 3.12 用の `requirements-mail-eval.lock.txt`
+で固定する。CI は基本 lock の導入後に追加22パッケージを --require-hashes --no-deps で導入し、
+pip check と追加 lock の pip-audit を実行する。製品 Docker 用 lock は独立して管理する。
+
+系列テストは Python 3.12 の CPU 版 torch を使用する。
+CI と通常のローカル回帰は `tools/verify_all.sh --install-mail-deps` を共有する。
+`requirements-mail-torch.lock.txt` の torch は公式 CPU index、残りは公開 PyPI から
+hash 照合付きで取得し、一時 wheelhouse から導入する。
