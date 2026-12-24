@@ -7,7 +7,11 @@ no Docker required, no deploy, no secrets. Pairs with `docs/operations.md`.
 
 A release bundle (a tagged git revision) must include:
 
-- [ ] Pinned `requirements.txt` (dependency freeze).
+- [ ] Ship `requirements.txt` together with `requirements-qdrant.txt` and the hashed product lock.
+      The release check resolves local `-r` and `--requirement` text files relative to the including
+      file. Keep includes inside the bundle with no parent traversal. Missing files, cycles, remote
+      includes and more than 64 files yield `invalid_include` and exit code 1. Version ranges
+      still check presence only. Use the hashed lock for exact installed versions.
 - [ ] `webapi/`, `rag_core/`, `eval/`, `scripts/`, `deploy/`, `configs/` sources.
 - [ ] Ops scripts: `deploy_smoke.sh`, `backup.sh`, `restore.sh`,
       `limited_beta_preflight.sh`, `monitoring_runner.sh`, `release_check.py`,

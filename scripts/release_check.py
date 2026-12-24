@@ -40,10 +40,37 @@ def _installed(name: str):
         return None
 
 
+def _lines(path: Path, root: Path, active: tuple, seen: set):
+    """Read a bounded graph of local requirements files without running pip."""
+    resolved = path.resolve(strict=True)
+    if resolved in active or not resolved.is_relative_to(root) or not resolved.is_file():
+        raise ValueError("unsafe or cyclic requirement include")
+    if resolved in seen:
+        return
+    if len(seen) >= 64:
+        raise ValueError("too many included files")
+    seen.add(resolved)
+    for raw in resolved.read_text(encoding="utf-8").splitlines():
+        line = raw.partition("#")[0].strip()
+        if not line.startswith(("-r", "--requirement")):
+            yield raw
+            continue
+        match = re.fullmatch(r"(?:-r\s*|--requirement(?:\s+|=))([A-Za-z0-9_./-]+\.txt)", line)
+        if not match or Path(match[1]).is_absolute() or ".." in Path(match[1]).parts:
+            raise ValueError("invalid requirement include")
+        yield from _lines(resolved.parent / match[1], root, (*active, resolved), seen)
+
+
 def check(requirements: Path) -> dict:
     results = []
     ok = True
-    for raw in requirements.read_text(encoding="utf-8").splitlines():
+    try:
+        lines = list(_lines(requirements, requirements.parent.resolve(), (), set()))
+    except (OSError, RuntimeError, ValueError):
+        error = {"name": "requirements", "op": None, "required": None, "installed": None,
+                 "status": "invalid_include"}
+        return {"ok": False, "requirements": str(requirements), "results": [error]}
+    for raw in lines:
         line = raw.strip()
         if not line or line.startswith("#"):
             continue

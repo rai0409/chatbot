@@ -19,6 +19,8 @@ def test_release_check_passes_on_current_env():
     by_name = {r["name"].lower(): r for r in report["results"]}
     assert by_name["authlib"]["status"] == "ok"
     assert by_name["cryptography"]["status"] == "ok"
+    assert by_name["qdrant-client"]["status"] == "ok"
+    assert "-r" not in by_name
 
 
 def test_release_check_flags_pin_mismatch(tmp_path):
@@ -46,3 +48,28 @@ def test_install_upgrade_doc_sections():
     for section in ("Release bundle checklist", "Install", "Upgrade", "Rollback",
                     "release_check.py", "Back up first", "limited_beta_preflight.sh"):
         assert section in doc
+
+
+def test_release_include_checks_pin_relative_to_parent(tmp_path):
+    from scripts import release_check
+
+    req = tmp_path / "root.txt"
+    req.write_text("-r nested/child.txt\n", encoding="utf-8")
+    folder = tmp_path / "nested"
+    folder.mkdir()
+    (folder / "child.txt").write_text("--requirement=leaf.txt\n", encoding="utf-8")
+    (folder / "leaf.txt").write_text("fastapi==0.0.1\n", encoding="utf-8")
+    report = release_check.check(req)
+    assert not report["ok"]
+    assert [(item["name"], item["status"]) for item in report["results"]] == [("fastapi", "pin_mismatch")]
+
+
+def test_release_include_failures_are_json_and_nonzero(tmp_path):
+    req = tmp_path / "requirements.txt"
+    for include in ("absent.txt", "requirements.txt", "../outside.txt", "https://example.invalid/r.txt"):
+        req.write_text(f"-r {include}\n", encoding="utf-8")
+        proc = subprocess.run([sys.executable, str(CHECK), "--requirements", str(req), "--json"],
+                              capture_output=True, text=True)
+        assert proc.returncode == 1
+        report = json.loads(proc.stdout)
+        assert not report["ok"] and report["results"][0]["status"] == "invalid_include"
