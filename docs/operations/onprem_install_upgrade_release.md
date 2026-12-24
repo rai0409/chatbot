@@ -70,8 +70,7 @@ A release bundle (a tagged git revision) must include:
   --reembedded`, `verify`, `activate`) and keep the previous one for `rollback`.
 - `python scripts/release_check.py --fingerprint` compares the running embedding profile with the served generation's
   manifest and fails on a difference or a missing manifest. Run it after every upgrade, before opening to users.
-- A chromadb upgrade may migrate the on-disk store irreversibly: take a backup (`scripts/backup.sh`) first and test
-  the restore.
+- External Qdrant data requires separate snapshots. scripts/backup.sh covers local files only.
 - Cadence: review the lock files and run the release check monthly, and after every security advisory.
 
 ## Qdrant default and cutover
@@ -84,10 +83,6 @@ A release bundle (a tagged git revision) must include:
   upgrade. An implicit selection refuses known Chroma files in VECTORSTORE_DIR. This check does
   not identify detached volumes or historical stores at other paths. Never edit the original
   volume or let a new target receive live writes during validation.
-- Use a separate legacy environment with chromadb and a restored copy of the source. The normal
-  and embedding images do not contain this package. Preserve the old image and configuration.
-  Use a new target, reconcile all document IDs, vectors, embedding fingerprints, tenant ownership,
-  deleted document exclusions and the keyword generation. Counts alone do not establish parity.
 - Before accepting writes, check denied access, retrieval, health, and backup recovery on the
   intended target. Roll back to the matching generation, image, configuration and volume as a
   unit. After accepting writes reconcile the new records and deletions before reverting.

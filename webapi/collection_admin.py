@@ -92,7 +92,6 @@ def _staging_owned(collection: str, tenant: str, *, ready: bool = False) -> None
 
 
 def _doc_where(tenant: str, source_doc: str) -> Dict[str, Any]:
-    # Chroma's where syntax (the Qdrant wrapper accepts it too).
     return {"$and": [{"tenant_id": tenant}, {"source_doc": source_doc}]}
 
 

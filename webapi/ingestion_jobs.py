@@ -434,23 +434,11 @@ def register_collection(name: str, *, owner_tenant: str, status: str = COLLECTIO
 def _vectorstore_has_collection(name: str) -> bool:
     from rag_core import vector_backend
 
-    if vector_backend.backend_name() == "qdrant":
-        try:
-            return vector_backend.QdrantCollection(name).exists()
-        except Exception as exc:  # noqa: BLE001 - an outage is NOT non-existence
-            raise ConnectionError("cannot verify Qdrant collection existence") from exc
+    vector_backend.backend_name()
     try:
-        import chromadb
-
-        client = chromadb.PersistentClient(path=config.VECTORSTORE_DIR)
-        collections = client.list_collections()
+        return vector_backend.QdrantCollection(name).exists()
     except Exception as exc:  # noqa: BLE001 - an outage is NOT non-existence
-        raise ConnectionError("cannot verify Chroma collection existence") from exc
-    for collection in collections:
-        collection_name = collection if isinstance(collection, str) else getattr(collection, "name", "")
-        if str(collection_name or "").strip() == name:
-            return True
-    return False
+        raise ConnectionError("cannot verify Qdrant collection existence") from exc
 
 
 def _claim_collection_for_write(target: str, tenant: str, job_id: str, clock=time.time) -> None:

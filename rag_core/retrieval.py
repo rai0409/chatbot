@@ -936,14 +936,7 @@ def vector_retrieve(
         create_if_missing=create_collection_if_missing,
     )
     where = _build_base_where(allowed_types, allowed_qualities, tenant_id=tenant_id)
-    # Qdrant prefilter prevents private email points from crowding out
-    # public results. Chroma keeps its legacy where clauses (a $ne clause
-    # would also drop rows without a "type" key); it gets the same number of
-    # usable candidates by widening the window below instead.
-    qdrant = str(os.getenv("VECTOR_BACKEND", "chroma")).strip().lower() == "qdrant"
-    if qdrant:
-        if "type" not in where:
-            where["type"] = {"$ne": "email"}
+    where.setdefault("type", {"$ne": "email"})
     embedding = _resolve_query_embedding(question, client, query_embedding)
     qa_gate = _ApprovedQaGate(tenant_id)
     oversample = max(1, int(getattr(config, "CHILD_RETRIEVAL_OVERSAMPLE", 2)))
@@ -960,12 +953,11 @@ def vector_retrieve(
 
     fetched = n_results
     count, rows = _run(fetched, where)
-    if not qdrant:
-        for _ in range(_VECTOR_WIDEN_ROUNDS):
-            if count < fetched or len(rows) >= top_k:
-                break
-            fetched *= 4
-            count, rows = _run(fetched, where)
+    for _ in range(_VECTOR_WIDEN_ROUNDS):
+        if count < fetched or len(rows) >= top_k:
+            break
+        fetched *= 4
+        count, rows = _run(fetched, where)
     rows = [row for row in rows if _tenant_matches(row[2], tenant_id)]
     if "tenant_id" not in where and count >= fetched and len(rows) < top_k:
         strict = dict(where, tenant_id=normalize_tenant_id(tenant_id))

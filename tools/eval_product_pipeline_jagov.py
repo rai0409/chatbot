@@ -29,8 +29,10 @@ sys.path.insert(0, str(ROOT))
 COLLECTION = "product_eval_jagov"  # replaced by a fresh identifier for each run
 
 
-def configure(work: Path, backend: str = "chroma", collection: str | None = None) -> None:
+def configure(work: Path, backend: str = "qdrant", collection: str | None = None) -> None:
     """Point the app at --work. Must run before config / rag_core are imported."""
+    if backend != "qdrant":
+        raise ValueError("unsupported isolated backend")
     os.environ.update({
         "VECTORSTORE_DIR": str(work / "vectorstore"),
         "CHUNKS_JSONL_PATH": str(work / "keyword.jsonl"),
@@ -51,8 +53,6 @@ def configure(work: Path, backend: str = "chroma", collection: str | None = None
         "KEYWORD_INDEX_PERSIST": "false",
     })
     # Qdrant is embedded in this newly-created run directory, never a shared server.
-    if backend not in {"chroma", "qdrant"}:
-        raise ValueError("unsupported isolated backend")
     os.environ["VECTOR_BACKEND"] = backend
     os.environ.pop("CHROMA_COLLECTION", None)
 
@@ -81,7 +81,7 @@ def main() -> int:
     ap.add_argument("--unanswerable", type=int, default=100)
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--work", default=str(ROOT / "data" / "external" / "product_eval"))
-    ap.add_argument("--backend", choices=("chroma", "qdrant"), default="chroma")
+    ap.add_argument("--backend", choices=("qdrant",), default="qdrant")
     ap.add_argument("--data", default=str(ROOT / "data" / "external" / "jagovfaqs" / "data.jsonl"))
     args = ap.parse_args()
     source = Path(args.data).resolve()

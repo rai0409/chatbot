@@ -26,7 +26,7 @@ touched, and the commands only read their own files.
                    real numbers, needs the model files)
 --embedding dummy  deterministic hashed vectors (no model): measures the vector
                    store, keyword index and pipeline overhead only
---backend chroma | qdrant-local (default, QDRANT_PATH under --work; functional
+--backend qdrant-local (default, QDRANT_PATH under --work; functional
                    only, no HNSW: not for numbers) | qdrant-url (--qdrant-url)
 Reports: <work>/reports/<command>.json. Memory is read from /proc (Linux).
 """
@@ -245,9 +245,7 @@ def configure(work: Path, backend: str, qdrant_url: Optional[str]) -> None:
         "KEYWORD_INDEX_PERSIST": "false",
     })
     os.environ.pop("CHROMA_COLLECTION", None)
-    if backend == "chroma":
-        os.environ["VECTOR_BACKEND"] = "chroma"
-    elif backend == "qdrant-local":
+    if backend == "qdrant-local":
         os.environ.update({"VECTOR_BACKEND": "qdrant", "QDRANT_PATH": str(work / "qdrant")})
     elif backend == "qdrant-url":
         if not qdrant_url:
@@ -570,7 +568,7 @@ def build_parser() -> argparse.ArgumentParser:
         if store:
             p.add_argument("--embedding", choices=["model", "dummy"], default="model")
             p.add_argument("--dummy-dim", type=int, default=512, help="vector size of --embedding dummy (ruri-v3-130m: 512)")
-            p.add_argument("--backend", choices=["chroma", "qdrant-local", "qdrant-url"], default="qdrant-local")
+            p.add_argument("--backend", choices=["qdrant-local", "qdrant-url"], default="qdrant-local")
             p.add_argument("--qdrant-url", default=None)
             p.add_argument("--batch", type=int, default=64)
             p.add_argument("--top-k", type=int, default=10)
@@ -601,7 +599,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _close_vector_clients() -> None:
-    """Close the cached Qdrant / Chroma clients (embedded mode releases its lock)."""
+    """Close the cached Qdrant clients (embedded mode releases its lock)."""
     vector_backend = sys.modules.get("rag_core.vector_backend")
     if vector_backend is not None:
         vector_backend.close_clients()

@@ -252,10 +252,9 @@ async def _lifespan(_app):
         ingestion_jobs.shutdown(wait=False)
     finally:
         try:
-            from rag_core import store, vector_backend
+            from rag_core import vector_backend
 
             vector_backend.close_clients()
-            store.reset_vectorstore_clients()  # closes cached Chroma clients; imports no chromadb in Qdrant-only mode
         except Exception:  # noqa: BLE001  shutdown must still close the shared state connections
             logging.exception("closing vector store clients failed")
         finally:

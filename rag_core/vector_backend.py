@@ -107,8 +107,8 @@ def with_retry(call, *args, **kwargs):
 def backend_name() -> str:
     selected = os.getenv("VECTOR_BACKEND", "").strip().lower()
     if selected:
-        if selected not in {"qdrant", "chroma"}:
-            raise ValueError("VECTOR_BACKEND must be qdrant or chroma")
+        if selected != "qdrant":
+            raise ValueError("VECTOR_BACKEND must be qdrant")
         return selected
     # An old deployment may have QDRANT_URL set in its sample .env even
     # though all of its documents still live in the original store.
@@ -125,15 +125,16 @@ def backend_name() -> str:
 
 
 def _connection_settings() -> tuple[str, str]:
+    backend_name()
     path = os.getenv("QDRANT_PATH", "").strip()
     url = os.getenv("QDRANT_URL", "").strip()
+    if path and os.getenv("APP_ENV", "").strip().lower() == "production":
+        raise RuntimeError("QDRANT_PATH must be empty in production")
     if path or url:
         return path, url
     if os.getenv("VECTOR_BACKEND", "").strip().lower() == "qdrant":
         # Preserve the server address of explicit Qdrant deployments.
         return "", "http://127.0.0.1:6333"
-    if backend_name() != "qdrant":
-        raise RuntimeError("Set QDRANT_PATH or QDRANT_URL for the migration target")
     if os.getenv("APP_ENV", "").strip().lower() not in {"", "dev", "development", "local", "test"}:
         raise RuntimeError("Configure QDRANT_URL or QDRANT_PATH for this environment")
     return str(Path(config.VECTORSTORE_DIR) / "qdrant"), ""
@@ -207,8 +208,7 @@ def close_clients() -> None:
 def health() -> Dict[str, Any]:
     started = time.monotonic()
     try:
-        if backend_name() != "qdrant":
-            return {}
+        backend_name()
         with_retry(_client().get_collections)
         return {"qdrant": {"ok": True, "ms": round((time.monotonic() - started) * 1000, 1)}}
     except Exception as exc:  # noqa: BLE001

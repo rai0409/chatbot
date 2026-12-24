@@ -173,7 +173,7 @@ def live_qa(monkeypatch, tmp_path):
 
 
 def _vector_ids(monkeypatch, rows):
-    monkeypatch.setenv("VECTOR_BACKEND", "chroma")
+    monkeypatch.delenv("VECTOR_BACKEND", raising=False)
     monkeypatch.setattr(retrieval.store, "get_vectorstore", lambda **kw: _VectorStore(rows))
     monkeypatch.setattr(retrieval.embedder, "embed_queries", lambda texts, client=None: [[0.1]])
     return [c.metadata["id"] for c in retrieval.vector_retrieve("申請", client=None, top_k=10)]

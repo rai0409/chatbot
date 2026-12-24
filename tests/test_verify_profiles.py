@@ -1,9 +1,9 @@
-"""The product and compatibility invocations form an exact partition."""
+"""Required tests stay in the normal profiles."""
 from types import SimpleNamespace
 
 import pytest
 
-from tools.verify_profiles import LEGACY, Selection
+from tools.verify_profiles import REQUIRED, Selection
 
 
 def collect(profile, nodes):
@@ -15,29 +15,29 @@ def collect(profile, nodes):
     return selection, [item.nodeid for item in items], [item.nodeid for item in moved]
 
 
-def test_exact_partition_preserves_near_matches():
-    other = LEGACY[0] + "_different"
-    for profile, expected in (("product", LEGACY), ("stage8", LEGACY[:1])):
+def test_selection_preserves_near_matches():
+    other = REQUIRED[0] + "_different"
+    for profile, expected in (("product", REQUIRED), ("stage8", REQUIRED[:1])):
         selection, kept, moved = collect(profile, [*expected, other])
-        assert kept == [other] and tuple(moved) == expected
-        assert selection.complete()
+        assert kept == [*expected, other] and not moved
+        assert not selection.complete()
 
 
-def test_missing_duplicate_and_extra_are_failures():
-    for nodes in (LEGACY[1:], (*LEGACY, LEGACY[0]), (*LEGACY, "other")):
+def test_missing_duplicate_ids_are_failures():
+    for nodes in (REQUIRED[1:], (*REQUIRED, REQUIRED[0])):
         with pytest.raises(pytest.UsageError):
-            collect("legacy", nodes)
+            collect("product", nodes)
     with pytest.raises(pytest.UsageError):
-        collect("product", LEGACY[1:])
+        collect("stage8", REQUIRED)
 
 
 @pytest.mark.parametrize("fault", ["none", "skip", "omit", "repeat", "xfail"])
 def test_requires_every_phase_once(fault):
-    selection, kept, moved = collect("legacy", LEGACY)
-    assert tuple(kept) == LEGACY and not moved
-    for node in LEGACY:
+    selection, kept, moved = collect("product", REQUIRED)
+    assert tuple(kept) == REQUIRED and not moved
+    for node in REQUIRED:
         for phase in ("setup", "call", "teardown"):
-            target = node == LEGACY[0] and phase == "call"
+            target = node == REQUIRED[0] and phase == "call"
             report = SimpleNamespace(nodeid=node, when=phase, passed=not (target and fault == "skip"))
             if target and fault == "xfail":
                 report.wasxfail = "unexpected"

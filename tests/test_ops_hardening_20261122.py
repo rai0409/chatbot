@@ -637,7 +637,7 @@ def test_release_check_has_a_fingerprint_comparison():
 
     assert callable(release_check.fingerprint_check)
     doc = (ROOT / "docs" / "operations" / "onprem_install_upgrade_release.md").read_text(encoding="utf-8")
-    for needle in ("--require-hashes", "release_check.py --fingerprint", "chromadb"):
+    for needle in ("--require-hashes", "release_check.py --fingerprint", "Qdrant"):
         assert needle in doc
 
 

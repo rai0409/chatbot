@@ -63,9 +63,9 @@ def test_keyword_index_private_mail_not_loaded_or_citable(tmp_path, monkeypatch)
     )
 
 
-def test_vector_results_filter_mail_without_changing_legacy_where(monkeypatch):
+def test_implicit_vector_results_filter_mail(monkeypatch):
     from rag_core import retrieval
-    monkeypatch.setenv("VECTOR_BACKEND", "chroma")
+    monkeypatch.delenv("VECTOR_BACKEND", raising=False)
 
     class FakeStore:
         def query(self, query_embeddings, n_results, where):
@@ -194,7 +194,7 @@ def test_chunk_lookup_uses_requested_id(monkeypatch):
 def test_widen_and_tenant_retry_check_actual_ids(monkeypatch):
     from rag_core import retrieval
 
-    monkeypatch.setenv("VECTOR_BACKEND", "chroma")
+    monkeypatch.delenv("VECTOR_BACKEND", raising=False)
     monkeypatch.setattr(config, "TENANT_FILTER_STRICT", False)
     monkeypatch.setattr(config, "CHILD_RETRIEVAL_OVERSAMPLE", 1)
     windows = []

@@ -73,20 +73,31 @@ def test_other_local_open_errors_are_not_rewritten():
         vector_backend._open_local_client(factory, "unused")
 
 
-def test_reset_vectorstore_clients_closes_chroma_clients(monkeypatch):
+def test_reset_vectorstore_clients_closes_qdrant_clients(monkeypatch):
     good, bad, plain = _FakeClient(), _FakeClient(fail=True), object()
-    monkeypatch.setattr(store, "_CLIENT_CACHE", {"a": bad, "b": good, "c": plain})
+    monkeypatch.setattr(vector_backend, "_CLIENT", {"a": bad, "b": good, "c": plain})
 
     store.reset_vectorstore_clients()
 
-    assert bad.closed == 1 and good.closed == 1 and store._CLIENT_CACHE == {}
+    assert bad.closed == 1 and good.closed == 1 and vector_backend._CLIENT == {}
 
 
-def test_store_does_not_import_chromadb_until_a_chroma_client_is_needed():
-    code = (
-        "import sys; from rag_core import store; assert 'chromadb' not in sys.modules, 'eager';"
-        "store.chromadb; assert 'chromadb' in sys.modules, 'lazy attribute'"
-    )
+def test_store_uses_only_qdrant():
+    code = """
+import sys, importlib.util, os, tempfile
+assert importlib.util.find_spec("chromadb") is None
+class Guard:
+    def find_spec(self, name, *args):
+        if name.split(".")[0] == "chromadb":
+            raise SystemExit("forbidden import")
+sys.meta_path.insert(0, Guard())
+with tempfile.TemporaryDirectory() as path:
+    os.environ.update(VECTOR_BACKEND="qdrant", QDRANT_PATH=path)
+    from rag_core import store, vector_backend
+    c = store.get_vectorstore("probe", verify_embedding_fingerprint=False)
+    assert isinstance(c, vector_backend.QdrantCollection) and not c.exists()
+    store.close_vectorstore_clients()
+"""
     proc = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=120)
     assert proc.returncode == 0, proc.stderr[-2000:]
 
@@ -272,7 +283,8 @@ def _ignore_line(vuln="PYSEC-2026-1", package="examplepkg", expires="2027-01-31"
 
 def test_audit_ignore_file_in_the_repository_is_valid_today():
     entries, errors = audit.parse(audit.DEFAULT_FILE.read_text(encoding="utf-8"))
-    assert errors == [] and entries
+    assert errors == []
+    assert audit.ignore_args(entries) == [arg for entry in entries for arg in ("--ignore-vuln", entry["id"])]
     assert audit.main([]) == 0
 
 
@@ -338,3 +350,10 @@ def test_ci_gates_the_full_suite_bundle_budget_and_audit():
 def test_eval_tool_accepts_a_repository_internal_work_directory():
     text = (ROOT / "tools" / "eval_product_pipeline_jagov.py").read_text(encoding="utf-8")
     assert 'ROOT / "runs"' in text
+
+
+def test_empty_audit_args(tmp_path, capsys):
+    path = tmp_path / "empty.txt"
+    path.write_text("# no exceptions\n", encoding="utf-8")
+    assert audit.main(["--file", str(path), "--print-args"]) == 0
+    assert capsys.readouterr().out.split() == []

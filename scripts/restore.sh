@@ -45,6 +45,16 @@ done
 [[ -f "$ARCHIVE" ]] || { echo "ERROR: archive not found: $ARCHIVE" >&2; exit 1; }
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+python3 - "$ARCHIVE" <<'PYTHON'
+import sys
+import tarfile
+from pathlib import PurePosixPath
+with tarfile.open(sys.argv[1], "r:gz") as archive:
+    for member in archive:
+        if PurePosixPath(member.name).name in {"chroma.sqlite3", "chroma-collections.parquet", "chroma-embeddings.parquet"}:
+            raise SystemExit("ERROR: unsupported legacy vector store")
+PYTHON
+
 verify_in() {
   local dir="$1"
   [[ -f "$dir/backup_manifest.sha256" ]] || { echo "ERROR: backup manifest missing in archive" >&2; return 1; }

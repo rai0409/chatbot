@@ -21,6 +21,7 @@ def _complete_production_env(monkeypatch):
         monkeypatch.delenv(name, raising=False)
 
     # F1: prerequisites unrelated to the guard under test.
+    monkeypatch.setenv("VECTOR_BACKEND", "qdrant")
     monkeypatch.setenv("GROUNDING_VERIFY_ENABLED", "true")
     monkeypatch.setenv("RATE_LIMIT_ENABLED", "true")
     monkeypatch.setenv("ADMIN_SHARED_TOKEN_ACKNOWLEDGED", "true")

@@ -98,7 +98,6 @@ jobs:
           python -m pip_audit --require-hashes --disable-pip -r requirements-embedding.lock.txt $IGNORES || audit_rc=1
           python -m pip_audit --require-hashes --disable-pip -r requirements-mail-eval.lock.txt $IGNORES || audit_rc=1
           python -m pip_audit --require-hashes --disable-pip -r requirements-mail-torch.lock.txt $IGNORES || audit_rc=1
-          python -m pip_audit --require-hashes --disable-pip -r tools/legacy-chroma.lock.txt || audit_rc=1
           exit "$audit_rc"
 
       - name: Security static check (bandit, product code, medium or higher)
@@ -130,11 +129,11 @@ jobs:
         continue-on-error: true
         run: python -m tools.verify_profiles stage8 -q
 
-      - name: Isolated Chroma compatibility tests
-        id: legacy_chroma
+      - name: Qdrant only contract
+        id: qdrant_only
         continue-on-error: true
         timeout-minutes: 12
-        run: bash tools/verify_all.sh --legacy-chroma python
+        run: python -m pytest -q tests/test_qdrant_only.py
 
       - name: Static check (pyflakes, no finding allowed)
         id: pyflakes
@@ -298,7 +297,7 @@ jobs:
           import sys
 
           steps = json.loads(os.environ['CI_STEPS_JSON'])
-          ids = ['product_readiness', 'normalization', 'stage_regression', 'hardening', 'dependency_audit', 'bandit', 'secret_scan', 'production_guard', 'retrieval_gate', 'stage8', 'legacy_chroma', 'pyflakes', 'ruff_broad_except', 'node_unit', 'postgres', 'full_suite', 'webui_install', 'webui_typecheck', 'webui_tests', 'webui_build', 'webui_bundle_budget', 'webui_audit', 'playwright_package', 'playwright_browser', 'playwright_e2e', 'stage10_install', 'stage10_tests', 'stage10_check']
+          ids = ['product_readiness', 'normalization', 'stage_regression', 'hardening', 'dependency_audit', 'bandit', 'secret_scan', 'production_guard', 'retrieval_gate', 'stage8', 'qdrant_only', 'pyflakes', 'ruff_broad_except', 'node_unit', 'postgres', 'full_suite', 'webui_install', 'webui_typecheck', 'webui_tests', 'webui_build', 'webui_bundle_budget', 'webui_audit', 'playwright_package', 'playwright_browser', 'playwright_e2e', 'stage10_install', 'stage10_tests', 'stage10_check']
           rows = ['| Check | Outcome |', '|---|---|']
           failed = []
           for key in ids:

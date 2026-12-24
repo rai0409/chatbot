@@ -151,7 +151,7 @@ def test_default_tenant_is_requeried_when_crowded_out(monkeypatch):
 # --- 10-12. production settings and audit --------------------------------------------------------
 
 
-def test_production_refuses_chroma_with_several_workers(monkeypatch):
+def test_production_requires_backend_with_several_workers(monkeypatch):
     from webapi import production_guard
 
     monkeypatch.setenv("WEB_CONCURRENCY", "4")

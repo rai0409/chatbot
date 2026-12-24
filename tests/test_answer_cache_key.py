@@ -76,7 +76,8 @@ def test_collection_backend_and_generation_are_part_of_the_key(state, monkeypatc
     monkeypatch.setenv("VECTOR_BACKEND", "qdrant")
     assert _key() == base  # Both settings select the same backend name.
     monkeypatch.setenv("VECTOR_BACKEND", "chroma")
-    assert _key() != base
+    with pytest.raises(ValueError, match="VECTOR_BACKEND"):
+        _key()
     monkeypatch.delenv("VECTOR_BACKEND")
     assert _key() == base
     corpus = str(config.CHUNKS_JSONL_PATH)

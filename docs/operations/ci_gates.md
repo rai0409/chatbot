@@ -33,7 +33,7 @@ Every id below must succeed (a step skipped because its prerequisite failed coun
 | `production_guard` | production settings guard |
 | `retrieval_gate` | synthetic retrieval regression gate (`--margin 0.02`) |
 | `stage8` | Stage 8 product tests |
-| `legacy_chroma` | Three Chroma migration and compatibility tests in a disposable environment |
+| `qdrant_only` | Check dependencies, imports and installed environment |
 | `pyflakes` | pyflakes, no finding allowed |
 | `ruff_broad_except` | BLE001 / S110 on changed lines |
 | `node_unit` | screen script unit tests (`node --test`) |
@@ -73,17 +73,7 @@ Locally the variable is unset and nothing changes; `pytest -rs` (in `pytest.ini`
 
 ## Test environments
 
-Use `bash tools/verify_all.sh --quick` for both product and compatibility checks.
-The Stage 8 and full product runs use `python -m tools.verify_profiles stage8` and
-`python -m tools.verify_profiles product`. An exact ID check moves one and three
-tests respectively. Any missing ID or duplicate fails collection. A direct unfiltered
-pytest run still includes the three compatibility tests.
-
-Run `bash tools/verify_all.sh --legacy-chroma python3.12` to check the three original
-IDs in a separate venv with the core lock and `tools/legacy-chroma.lock.txt`.
-All nine test phases must pass exactly once. Never deploy this extra lock.
-Update both locks together when shared dependencies change. Confirm that the new
-environment resolves with hashes and run the compatibility step before merging.
+Use `bash tools/verify_all.sh --quick` for local regression. The stage8 and product profiles require one and three exact Qdrant IDs respectively. Every setup, call and teardown must pass exactly once.
 The optional `--with-eval` step uses a fresh embedding environment and obtains only
 the hashed CPU torch wheel from the CPU index. It leaves the product environment unchanged.
 
@@ -101,9 +91,7 @@ The two primary lock files pin every package with hashes (required for `--disabl
 step installs them with `-c constraints/linux-py312.txt`, so the audited versions are the
 installed ones.
 
-CI also audits both mail locks and the isolated legacy addition. Audit commands
-continue after findings and any nonzero result fails the step. The legacy addition
-has no advisory exclusions. A missing exact CPU build audit remains a release review item.
+Both mail locks are also audited. Any nonzero result fails the step. CPU torch builds missing from PyPI remain unaudited.
 
 Ignored advisories live in `security/pip-audit-ignore.txt`, one per line, tab-separated:
 advisory id, package, reason, expiry date (`YYYY-MM-DD`), reviewer role.

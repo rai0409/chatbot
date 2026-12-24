@@ -45,11 +45,12 @@ class TestQdrantDefault(unittest.TestCase):
                     vb.backend_name()
                 marker.unlink()
 
-    def test_legacy_selection_is_explicit(self):
-        os.environ["VECTOR_BACKEND"] = " Chroma "
-        self.assertEqual(vb.backend_name(), "chroma")
-        self.assertEqual(vb.health(), {})
-        with self.assertRaisesRegex(RuntimeError, "migration target"):
+    def test_legacy_selection_rejected(self):
+        os.environ.update(VECTOR_BACKEND=" Chroma ", QDRANT_PATH=str(self.root), QDRANT_URL="http://localhost")
+        with self.assertRaisesRegex(ValueError, "VECTOR_BACKEND"):
+            vb.backend_name()
+        self.assertFalse(vb.health()["qdrant"]["ok"])
+        with self.assertRaises(ValueError):
             vb._connection_settings()
 
     def test_invalid_selection_never_falls_back(self):
@@ -92,3 +93,23 @@ class TestQdrantDefault(unittest.TestCase):
         collection.delete(ids=["row-a", "row-b"], where={"tenant_id": "a"})
         self.assertEqual(collection.get(include=[])["ids"], ["row-b"])
         self.assertTrue((self.root / "qdrant").is_dir())
+
+    def test_public_search_requires_searchable_and_tenant_even_without_type(self):
+        self.addCleanup(vb.close_clients)
+        c = store.get_vectorstore("public", verify_embedding_fingerprint=False)
+        c.upsert(ids=["visible", "mail", "hidden", "other"], documents=["public", "m", "h", "o"],
+                 embeddings=[[1., 0.]] * 4, metadatas=[
+                     {"tenant_id": "a", "searchable": 1},
+                     {"tenant_id": "a", "searchable": 1, "type": "email"},
+                     {"tenant_id": "a", "searchable": 0},
+                     {"tenant_id": "b", "searchable": 1}])
+        where = {"$and": [{"tenant_id": "a"}, {"searchable": 1}, {"type": {"$ne": "email"}}]}
+        self.assertEqual(c.query([[1., 0.]], where=where)["ids"], [["visible"]])
+
+    def test_production_path_cannot_override_server(self):
+        os.environ.update(APP_ENV="production", VECTOR_BACKEND="qdrant",
+                          QDRANT_URL="http://localhost", QDRANT_PATH=str(self.root))
+        with self.assertRaisesRegex(RuntimeError, "QDRANT_PATH"):
+            vb._connection_settings()
+        self.assertFalse(vb.health()["qdrant"]["ok"])
+        self.assertEqual(list(self.root.iterdir()), [])

@@ -76,8 +76,9 @@ def grid(cfg: Dict[str, Any]) -> Dict[str, List[Any]]:
 
 
 def _valid_dense(backend: Dict[str, Any], quant: Dict[str, Any]) -> bool:
-    # Chroma has no vector quantization; such combinations are skipped.
-    return not (backend.get("type", "exact") == "chroma" and quant.get("type", "float32") != "float32")
+    if backend.get("type", "exact") not in {"exact", "qdrant"}:
+        raise ValueError("unsupported dense backend")
+    return True
 
 
 def plan(cfg: Dict[str, Any]) -> Dict[str, Any]:

@@ -94,12 +94,17 @@ def test_plan_counts_and_skips_unsupported_combinations():
     cfg = {
         "embedding": [{"model": "m"}],
         "quantization": [{"type": "float32"}, {"type": "int8"}],
-        "dense_backend": [{"type": "exact"}, {"type": "chroma"}],
+        "dense_backend": [{"type": "exact"}, {"type": "qdrant"}],
         "fusion": [{"method": "weighted_rrf"}, {"method": "dbsf"}],
         "rerank": [{"model": "r", "depths": [20, 50]}],
     }
 
     out = plan(cfg)
 
-    assert out["dense_indexes"] == 3  # chroma + int8 is skipped
-    assert out["evaluations"] == 3 * 1 * 2 * 3
+    assert out["dense_indexes"] == 4
+    assert out["evaluations"] == 4 * 1 * 2 * 3
+
+
+def test_reject_old_backend():
+    with pytest.raises(ValueError):
+        plan({"dense_backend": [{"type": "chroma"}], "embedding": [{"model": "m"}]})
