@@ -32,8 +32,7 @@ def registry_env(tmp_path, monkeypatch):
 
 @pytest.fixture
 def stores(tmp_path, monkeypatch):
-    pytest.importorskip("chromadb")
-    from rag_core import embedder, retrieval, store
+    from rag_core import embedder, retrieval, store, vector_backend
     from webapi import ingestion_jobs
 
     monkeypatch.setattr(config, "VECTORSTORE_DIR", str(tmp_path / "vectorstore"))
@@ -41,7 +40,8 @@ def stores(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "CHUNKS_JSONL_PATH", str(tmp_path / "served.jsonl"))
     monkeypatch.setattr(config, "INDEX_DIR", str(tmp_path / "index"))
     monkeypatch.delenv("CHROMA_COLLECTION", raising=False)
-    monkeypatch.setenv("VECTOR_BACKEND", "chroma")
+    monkeypatch.delenv("VECTOR_BACKEND", raising=False)
+    monkeypatch.setenv("QDRANT_PATH", str(tmp_path / "qdrant"))
     monkeypatch.setenv("INGESTION_REGISTRY_PATH", str(tmp_path / "registry.sqlite3"))
 
     def vectors(texts, client=None, provider_name=None):
@@ -51,6 +51,12 @@ def stores(tmp_path, monkeypatch):
     monkeypatch.setattr(embedder, "embed_queries", vectors)
     store.reset_vectorstore_clients()
     retrieval._INDEX_CACHE.update({"path": None, "mtime": None, "index": None})
+    # A new Qdrant collection needs a dimension before the first promotion.
+    # The synthetic vectors above are 16-dimensional. Keep the served store empty.
+    served = store.get_vectorstore(verify_embedding_fingerprint=False)
+    assert isinstance(served, vector_backend.QdrantCollection)
+    served._ensure(16)
+    assert served.exists() and served.count() == 0
     yield ingestion_jobs
     store.reset_vectorstore_clients()
 

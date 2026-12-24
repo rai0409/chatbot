@@ -146,8 +146,8 @@ def test_parser_acl_and_ci_lock():
     assert is_private_mail_record({"parser": mail.VERSION})
     root = Path(__file__).resolve().parents[1]
     lock = root / "requirements-mail-eval.lock.txt"
-    assert len(lock.read_text().splitlines()) == 22
-    assert hashlib.sha256(lock.read_bytes()).hexdigest() == "85a0884e64191bdcdccd6a844c9b1248ab66af7e6e7ebef5fb849a34f45c1e3e"
+    assert len(lock.read_text().splitlines()) == 23
+    assert hashlib.sha256(lock.read_bytes()).hexdigest() == "60530345b432990242d24ffb2481fb574e4007896bbc539246ad4cabccb57258"
 
 
 @pytest.fixture(scope="module")
@@ -167,6 +167,7 @@ def saved_model(tmp_path_factory):
 def test_model_roundtrip(saved_model):
     folder, sums = saved_model
     model = mail.NoiseModel.load(folder, sums)
+    assert model.kind == "hgb" and model.booster.n_iter_ == 3
     assert model.feature_set == "v4"
     lines = mail.split_lines("Synthetic report\nRegards")
     feats = mail.line_features(lines, mail.LineStats(), "", feature_set=model.feature_set)
@@ -177,7 +178,7 @@ def test_model_roundtrip(saved_model):
         assert hashlib.sha256((folder / name).read_bytes()).hexdigest() == digest
 
 
-@pytest.mark.parametrize("mutation", ["v2", "unknown", "sudachi", "missing", "order", "duplicate", "extra",
+@pytest.mark.parametrize("mutation", ["legacy", "runtime", "classes", "v2", "unknown", "sudachi", "missing", "order", "duplicate", "extra",
                                       "parts", "hash", "trans", "seq_type"])
 def test_invalid_model_rejected_before_deserialization(saved_model, tmp_path, monkeypatch, mutation):
     import shutil
@@ -189,7 +190,13 @@ def test_invalid_model_rejected_before_deserialization(saved_model, tmp_path, mo
     meta_file = folder / "meta.json"
     data = json.loads(meta_file.read_text())
     names = data["feature_names"]
-    if mutation in {"v2", "unknown"}:
+    if mutation == "legacy":
+        data["kind"] = "lightgbm"
+    elif mutation == "runtime":
+        data["runtime"]["scikit-learn"] = "unknown"
+    elif mutation == "classes":
+        data["class_indices"] = [0, 0]
+    elif mutation in {"v2", "unknown"}:
         data["version"] = "mail-ingest-" + mutation
     elif mutation == "sudachi":
         data["sudachi"] = True
@@ -242,7 +249,7 @@ def test_evaluate_scores_only_train_oof_and_dev(tmp_path, monkeypatch):
     original_score = mail.score_mails
     monkeypatch.setattr(mail, "fit_on", check_fit)
     monkeypatch.setattr(mail, "score_mails", check_scores)
-    mail.main(["evaluate", "--gold-dir", str(tmp_path), "--models", "lightgbm", "--folds", "2",
+    mail.main(["evaluate", "--gold-dir", str(tmp_path), "--models", "hgb", "--folds", "2",
                "--seeds", "1", "--rounds", "2", "--jobs", "1", "--group", "mail"])
     assert scored == {"train", "dev"}
 

@@ -149,6 +149,8 @@ def test_get_vectorstore_reuses_client_and_reset_clears(monkeypatch):
         def get_or_create_collection(self, name, metadata=None):
             return FakeCollection()
 
+    # This test specifically exercises the legacy client cache.
+    monkeypatch.setenv("VECTOR_BACKEND", "chroma")
     monkeypatch.setattr(store.chromadb, "PersistentClient", FakeClient)
     store.reset_vectorstore_clients()
     try:

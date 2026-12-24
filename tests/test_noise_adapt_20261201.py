@@ -51,7 +51,6 @@ def test_conformal_calibration_respects_budget_on_new_data():
 
 
 # ---- メールでの使い方（学習 → 点検・探索 → 保存 → calibrate → run の方針の照合）
-pytest.importorskip("lightgbm")
 pd = pytest.importorskip("pandas")
 pytest.importorskip("pyarrow")
 
@@ -84,8 +83,8 @@ def _write_gold(folder, n: int, seed: int):
 
 
 def test_train_tune_audit_calibrate_and_policy_check(tmp_path, monkeypatch):
-    monkeypatch.setattr(M, "LGB_MAX_ROUNDS", 60)
-    monkeypatch.setattr(M, "LGB_SPACE", {"num_leaves": [7, 15], "min_data_in_leaf": [5, 20]})
+    monkeypatch.setattr(M, "HGB_MAX_ROUNDS", 60)
+    monkeypatch.setattr(M, "HGB_SPACE", {"max_leaf_nodes": [7, 15], "min_samples_leaf": [5, 20]})
     gold, target = tmp_path / "gold", tmp_path / "target"
     _write_gold(gold, 36, seed=0)
     _write_gold(target, 24, seed=1)
@@ -96,7 +95,7 @@ def test_train_tune_audit_calibrate_and_policy_check(tmp_path, monkeypatch):
         crf_weight=0.5, label_thresholds=False, rounds=None, threshold=None, smooth=0.0, jobs=1,
         rule_audit=True, tune=3, tune_time=None))
     meta = json.loads((model_dir / "meta.json").read_text(encoding="utf-8"))
-    assert meta["feature_set"] == "v4" and "lgb_params" in meta and "rule_audit" in meta
+    assert meta["feature_set"] == "v4" and "hgb_params" in meta and "rule_audit" in meta
     sums = tmp_path / "SHA256SUMS"
     sums.write_bytes((model_dir / "SHA256SUMS").read_bytes())
     policy = tmp_path / "policy.json"

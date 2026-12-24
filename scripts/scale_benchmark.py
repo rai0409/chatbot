@@ -26,7 +26,7 @@ touched, and the commands only read their own files.
                    real numbers, needs the model files)
 --embedding dummy  deterministic hashed vectors (no model): measures the vector
                    store, keyword index and pipeline overhead only
---backend chroma (default) | qdrant-local (QDRANT_PATH under --work; functional
+--backend chroma | qdrant-local (default, QDRANT_PATH under --work; functional
                    only, no HNSW: not for numbers) | qdrant-url (--qdrant-url)
 Reports: <work>/reports/<command>.json. Memory is read from /proc (Linux).
 """
@@ -570,7 +570,7 @@ def build_parser() -> argparse.ArgumentParser:
         if store:
             p.add_argument("--embedding", choices=["model", "dummy"], default="model")
             p.add_argument("--dummy-dim", type=int, default=512, help="vector size of --embedding dummy (ruri-v3-130m: 512)")
-            p.add_argument("--backend", choices=["chroma", "qdrant-local", "qdrant-url"], default="chroma")
+            p.add_argument("--backend", choices=["chroma", "qdrant-local", "qdrant-url"], default="qdrant-local")
             p.add_argument("--qdrant-url", default=None)
             p.add_argument("--batch", type=int, default=64)
             p.add_argument("--top-k", type=int, default=10)

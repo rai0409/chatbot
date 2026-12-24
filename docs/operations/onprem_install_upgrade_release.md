@@ -70,6 +70,25 @@ A release bundle (a tagged git revision) must include:
   the restore.
 - Cadence: review the lock files and run the release check monthly, and after every security advisory.
 
+## Qdrant default and cutover
+
+- A blank VECTOR_BACKEND selects Qdrant for fresh deployments. The single-process development
+  default is VECTORSTORE_DIR/qdrant. Use QDRANT_URL for a server and clear QDRANT_PATH, which
+  takes priority. An explicit VECTOR_BACKEND=qdrant with neither setting keeps the original
+  loopback server endpoint. The default scale benchmark is local and cannot size a server.
+- Check the effective configuration, active generation, source directory and volumes before an
+  upgrade. An implicit selection refuses known Chroma files in VECTORSTORE_DIR. This check does
+  not identify detached volumes or historical stores at other paths. Never edit the original
+  volume or let a new target receive live writes during validation.
+- Use a separate legacy environment with chromadb and a restored copy of the source. The normal
+  and embedding images do not contain this package. Preserve the old image and configuration.
+  Use a new target, reconcile all document IDs, vectors, embedding fingerprints, tenant ownership,
+  deleted document exclusions and the keyword generation. Counts alone do not establish parity.
+- Before accepting writes, check denied access, retrieval, health, and backup recovery on the
+  intended target. Roll back to the matching generation, image, configuration and volume as a
+  unit. After accepting writes reconcile the new records and deletions before reverting.
+  Never send traffic to a blank collection on a configuration error.
+
 ## Pre-release checklist additions (2026-11)
 
 - [ ] `AUDIT_QUESTION_MODE=hash` for production and pilot customers (`mask` does not mask Japanese names/addresses).

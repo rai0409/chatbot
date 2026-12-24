@@ -93,10 +93,13 @@ jobs:
           # (requirements.lock.txt, which also pins the docextract [light] extras)
           # and of the embedding image (requirements-embedding.lock.txt).
           # --disable-pip is valid because every requirement is pinned with hashes.
-          python -m pip_audit --require-hashes --disable-pip -r requirements.lock.txt $IGNORES
-          python -m pip_audit --require-hashes --disable-pip -r requirements-embedding.lock.txt $IGNORES
-          python -m pip_audit --require-hashes --disable-pip -r requirements-mail-eval.lock.txt $IGNORES
-          python -m pip_audit --require-hashes --disable-pip -r requirements-mail-torch.lock.txt $IGNORES
+          audit_rc=0
+          python -m pip_audit --require-hashes --disable-pip -r requirements.lock.txt $IGNORES || audit_rc=1
+          python -m pip_audit --require-hashes --disable-pip -r requirements-embedding.lock.txt $IGNORES || audit_rc=1
+          python -m pip_audit --require-hashes --disable-pip -r requirements-mail-eval.lock.txt $IGNORES || audit_rc=1
+          python -m pip_audit --require-hashes --disable-pip -r requirements-mail-torch.lock.txt $IGNORES || audit_rc=1
+          python -m pip_audit --require-hashes --disable-pip -r tools/legacy-chroma.lock.txt || audit_rc=1
+          exit "$audit_rc"
 
       - name: Security static check (bandit, product code, medium or higher)
         id: bandit
@@ -125,7 +128,13 @@ jobs:
       - name: Stage 8 tests
         id: stage8
         continue-on-error: true
-        run: python -m pytest -q tests/test_stage8_additions.py
+        run: python -m tools.verify_profiles stage8 -q
+
+      - name: Isolated Chroma compatibility tests
+        id: legacy_chroma
+        continue-on-error: true
+        timeout-minutes: 12
+        run: bash tools/verify_all.sh --legacy-chroma python
 
       - name: Static check (pyflakes, no finding allowed)
         id: pyflakes
@@ -275,7 +284,7 @@ jobs:
           CI_FAIL_ON_UNEXPECTED_SKIP: "1"
         run: |
           python -m pip install pytest-cov
-          python -m pytest -q --ignore=tests/test_llm_quota_store_pg.py --ignore=tests/e2e --cov=rag_core --cov=webapi --cov=docextract --cov-report=term-missing:skip-covered
+          python -m tools.verify_profiles product -q --ignore=tests/test_llm_quota_store_pg.py --ignore=tests/e2e --cov=rag_core --cov=webapi --cov=docextract --cov-report=term-missing:skip-covered
         timeout-minutes: 10
 
       - name: Diagnostic summary and mandatory failure gate
@@ -289,7 +298,7 @@ jobs:
           import sys
 
           steps = json.loads(os.environ['CI_STEPS_JSON'])
-          ids = ['product_readiness', 'normalization', 'stage_regression', 'hardening', 'dependency_audit', 'bandit', 'secret_scan', 'production_guard', 'retrieval_gate', 'stage8', 'pyflakes', 'ruff_broad_except', 'node_unit', 'postgres', 'full_suite', 'webui_install', 'webui_typecheck', 'webui_tests', 'webui_build', 'webui_bundle_budget', 'webui_audit', 'playwright_package', 'playwright_browser', 'playwright_e2e', 'stage10_install', 'stage10_tests', 'stage10_check']
+          ids = ['product_readiness', 'normalization', 'stage_regression', 'hardening', 'dependency_audit', 'bandit', 'secret_scan', 'production_guard', 'retrieval_gate', 'stage8', 'legacy_chroma', 'pyflakes', 'ruff_broad_except', 'node_unit', 'postgres', 'full_suite', 'webui_install', 'webui_typecheck', 'webui_tests', 'webui_build', 'webui_bundle_budget', 'webui_audit', 'playwright_package', 'playwright_browser', 'playwright_e2e', 'stage10_install', 'stage10_tests', 'stage10_check']
           rows = ['| Check | Outcome |', '|---|---|']
           failed = []
           for key in ids:
