@@ -7,7 +7,7 @@ services, then start the API.
 
 | Data | Where | How |
 |---|---|---|
-| Chroma vectors (`VECTOR_BACKEND=chroma`) | `vectorstore/` | `backup.sh` (SQLite part as an online snapshot; run while no ingestion job writes) |
+| Embedded Qdrant | `vectorstore/` | Stop writers before `backup.sh`. External servers require separate snapshots. |
 | Keyword corpora (served and staging) | `index/`, `index/collections/` | `backup.sh` (`index/.keyword_cache/` is rebuilt, not archived) |
 | Staging collections, owners, jobs | `runs/ingestion_registry.sqlite3` or Postgres | `backup.sh` / `pg_dump` |
 | Session revocations, conversations (local backends) | `runs/state/`, `runs/conversations/` | `backup.sh` |

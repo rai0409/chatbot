@@ -240,3 +240,28 @@ def test_generic_git_helper_keeps_single_value_behavior(monkeypatch):
 
     assert generate_retrieval_baseline._git("branch", "--show-current") == "main"
     assert generate_retrieval_baseline.SCHEMA_VERSION == "current_retrieval_baseline.v2"
+
+
+def test_baseline_reads_existing_qdrant_records_by_id(tmp_path, monkeypatch):
+    import config
+    from rag_core import store
+
+    monkeypatch.setattr(config, "VECTORSTORE_DIR", str(tmp_path))
+    monkeypatch.setenv("QDRANT_PATH", str(tmp_path / "local"))
+    monkeypatch.setenv("CHROMA_COLLECTION", "baseline_fixture")
+    try:
+        with pytest.raises(ValueError, match="does not exist"):
+            generate_retrieval_baseline._collection_records()
+        c = store.get_vectorstore(verify_embedding_fingerprint=False)
+        assert not c.exists()
+        c.upsert(ids=["b", "a"], documents=["two", "one"], embeddings=[[0., 1.], [1., 0.]],
+                 metadatas=[{"tenant_id": "b"}, {"tenant_id": "a"}])
+        c.modify(metadata={"embed_model": "fixture"})
+        rows, dim, count, metadata = generate_retrieval_baseline._collection_records()
+        assert len(rows) == count == dim == 2
+        assert metadata["embed_model"] == "fixture"
+        assert {r["id"]: (r["document"], r["metadata"]["tenant_id"], list(r["embedding"])) for r in rows} == {
+            "a": ("one", "a", [1., 0.]), "b": ("two", "b", [0., 1.])}
+        assert "qdrant" in generate_retrieval_baseline.INDEX_SCHEMA_VERSION
+    finally:
+        store.close_vectorstore_clients()

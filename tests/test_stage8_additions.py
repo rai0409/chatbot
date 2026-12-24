@@ -2,7 +2,7 @@ from __future__ import annotations
 
 # Stage 8 regression tests: .env.example, staging hybrid, conversation
 # completion, reading lane / morphology intent, synonym review, async
-# ingestion, shared-state backends, OIDC revocation, Qdrant migration,
+# ingestion, shared-state backends, OIDC revocation, Qdrant persistence,
 # CI regression gate, staged retrieval.
 
 import json
@@ -264,29 +264,32 @@ def test_admin_revocation_of_an_identity(monkeypatch, tmp_path):
     assert oidc_auth.resolve_oidc_session({"cookie": f"{oidc_auth.SESSION_COOKIE}={old}"}) is None
 
 
-# --- 10. Qdrant embeddings and migration ---------------------------------------------------------------
+# --- 10. Qdrant embeddings and persistence ---------------------------------------------------------------
 
 
-def test_migration_copies_vectors_without_reembedding(monkeypatch, tmp_path):
-    pytest.importorskip("qdrant_client")
-    chromadb = pytest.importorskip("chromadb")
-    from rag_core import vector_backend
-    from scripts.migrate_chroma_to_qdrant import migrate
+def test_qdrant_persists_vectors_without_reembedding(monkeypatch, tmp_path):
+    from rag_core import store, embedding_provider
 
-    monkeypatch.setattr(config, "VECTORSTORE_DIR", str(tmp_path / "vs"))
+    monkeypatch.setattr(config, "VECTORSTORE_DIR", str(tmp_path))
     monkeypatch.setenv("QDRANT_PATH", str(tmp_path / "qdrant"))
-    vector_backend.close_clients()
-    source = chromadb.PersistentClient(path=str(tmp_path / "vs")).get_or_create_collection(
-        "mig", metadata={"hnsw:space": "cosine", "embed_model": "m"}
-    )
-    source.add(ids=["a", "b"], documents=["一", "二"], embeddings=[[1.0, 0.0], [0.0, 1.0]], metadatas=[{"tenant_id": "default"}] * 2)
-
-    report = migrate("mig")
-
-    assert report["ok"] is True and report["target_count"] == 2
-    got = vector_backend.QdrantCollection("mig").get(include=["embeddings"], limit=1)
-    assert len(got["embeddings"][0]) == 2
-    assert vector_backend.QdrantCollection("mig").metadata.get("embed_model") == "m"
+    monkeypatch.setattr(embedding_provider, "embed_documents", lambda *a, **kw: pytest.fail("re-embedded"))
+    vectors = [[1., 0.], [0., 1.]]
+    stamp = {"embed_model": "m", "embed_provider": "local"}
+    try:
+        source = store.get_vectorstore("persist", verify_embedding_fingerprint=False)
+        source.upsert(ids=["a", "b"], documents=["一", "二"], embeddings=vectors,
+                      metadatas=[{"tenant_id": "alpha"}, {"tenant_id": "beta"}])
+        source.modify(metadata=stamp)
+        store.close_vectorstore_clients()
+        reopened = store.get_vectorstore("persist", verify_embedding_fingerprint=False, create_if_missing=False)
+        assert reopened.count() == 2
+        assert store.collection_fingerprint(reopened) == stamp
+        got = reopened.get(include=["documents", "embeddings", "metadatas"])
+        assert {key: (doc, list(vec), meta["tenant_id"]) for key, doc, vec, meta in
+                zip(got["ids"], got["documents"], got["embeddings"], got["metadatas"], strict=True)} == {
+            "a": ("一", vectors[0], "alpha"), "b": ("二", vectors[1], "beta")}
+    finally:
+        store.close_vectorstore_clients()
 
 
 # --- 11. CI regression gate ------------------------------------------------------------------------------

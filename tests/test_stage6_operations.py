@@ -38,6 +38,7 @@ def test_production_guard_accepts_a_complete_configuration(monkeypatch):
     monkeypatch.setenv("GROUNDING_VERIFY_ENABLED", "true")
     monkeypatch.setenv("RATE_LIMIT_ENABLED", "true")
     monkeypatch.setenv("ADMIN_SHARED_TOKEN_ACKNOWLEDGED", "true")
+    monkeypatch.setenv("VECTOR_BACKEND", "qdrant")
     monkeypatch.setenv("APP_ENV", "production")
     monkeypatch.setenv("API_AUTH_ENABLED", "true")
     monkeypatch.setenv("ADMIN_AUTH_ENABLED", "true")

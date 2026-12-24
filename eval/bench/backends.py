@@ -1,9 +1,6 @@
 """Vector DB backends for side-by-side comparison under the same vectors.
 
 exact   DenseIndex (numpy); also the reference for ANN recall
-chroma  chromadb in-process (HNSW). Chroma 1.x takes HNSW settings through
-        `configuration`; older versions through "hnsw:*" metadata. Both are
-        tried and the path used is reported.
 qdrant  qdrant-client against a server (url) or ":memory:". The local
         ":memory:" mode is for functional checks only: it does not run the
         server's HNSW/quantization, so latency/ANN-recall numbers must come
@@ -60,82 +57,6 @@ class ExactBackend:
 
     def close(self) -> None:
         self.index = None
-
-
-class ChromaBackend:
-    name = "chroma"
-
-    def __init__(self, params: Dict[str, Any]):
-        self.params = params
-        self.m = int(params.get("m", 16))
-        self.ef_construction = int(params.get("ef_construction", 200))
-        self.ef_search = int(params.get("ef_search", 64))
-        self.client = None
-        self.collection = None
-        self.config_path = ""
-        self.build_seconds = 0.0
-        self.count = 0
-        self.dimensions = 0
-
-    def build(self, vectors: np.ndarray, tenants: Sequence[str]) -> None:
-        import chromadb
-
-        self.client = chromadb.EphemeralClient()
-        name = f"bench_{uuid.uuid4().hex[:12]}"
-        hnsw = {"space": "cosine", "max_neighbors": self.m, "ef_construction": self.ef_construction, "ef_search": self.ef_search}
-        try:
-            self.collection = self.client.create_collection(name=name, configuration={"hnsw": hnsw})
-            self.config_path = "configuration"
-        except Exception:
-            self.collection = self.client.create_collection(
-                name=name,
-                metadata={
-                    "hnsw:space": "cosine",
-                    "hnsw:M": self.m,
-                    "hnsw:construction_ef": self.ef_construction,
-                    "hnsw:search_ef": self.ef_search,
-                },
-            )
-            self.config_path = "metadata"
-        started = time.perf_counter()
-        for start in range(0, len(vectors), _BATCH):
-            end = min(start + _BATCH, len(vectors))
-            self.collection.add(
-                ids=[str(i) for i in range(start, end)],
-                embeddings=vectors[start:end].tolist(),
-                metadatas=[{"tenant_id": str(tenants[i])} for i in range(start, end)],
-            )
-        self.build_seconds = time.perf_counter() - started
-        self.count, self.dimensions = int(vectors.shape[0]), int(vectors.shape[1])
-
-    def search(self, query: np.ndarray, k: int, tenant_id: Optional[str]) -> List[Tuple[int, float]]:
-        res = self.collection.query(
-            query_embeddings=[query.tolist()],
-            n_results=k,
-            where={"tenant_id": tenant_id} if tenant_id is not None else None,
-        )
-        ids = (res.get("ids") or [[]])[0]
-        distances = (res.get("distances") or [[]])[0]
-        return [(int(i), 1.0 - float(d)) for i, d in zip(ids, distances)]
-
-    def describe(self) -> Dict[str, Any]:
-        return {
-            "type": "chroma",
-            "m": self.m,
-            "ef_construction": self.ef_construction,
-            "ef_search": self.ef_search,
-            "config_path": self.config_path,
-            "build_seconds": self.build_seconds,
-            "memory_bytes_estimate": self.count * self.dimensions * 4 + _hnsw_bytes(self.count, self.m),
-        }
-
-    def close(self) -> None:
-        if self.client is not None and self.collection is not None:
-            try:
-                self.client.delete_collection(self.collection.name)
-            except Exception:
-                pass
-        self.client = self.collection = None
 
 
 class QdrantBackend:
@@ -245,7 +166,7 @@ class QdrantBackend:
                 logger.debug("closing the benchmark Qdrant client failed", exc_info=True)
 
 
-_BACKENDS = {"exact": ExactBackend, "chroma": ChromaBackend, "qdrant": QdrantBackend}
+_BACKENDS = {"exact": ExactBackend, "qdrant": QdrantBackend}
 
 
 def make_backend(spec: Dict[str, Any], quantization: Dict[str, Any]):
@@ -255,6 +176,4 @@ def make_backend(spec: Dict[str, Any], quantization: Dict[str, Any]):
     params = dict(spec)
     params["quantization"] = quantization.get("type", "float32")
     params["rescore_oversample"] = quantization.get("rescore_oversample", params.get("rescore_oversample", 1))
-    if kind == "chroma" and params["quantization"] != "float32":
-        raise ValueError("chroma backend has no vector quantization; use exact or qdrant for quantization sweeps")
     return _BACKENDS[kind](params)

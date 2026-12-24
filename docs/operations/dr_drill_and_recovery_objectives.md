@@ -36,7 +36,7 @@ as assumptions in the SLA, not guarantees.
 ## Failure handling
 
 - Manifest hash mismatch → archive is corrupt/incomplete; use the prior archive;
-  investigate the backup window (in-flight chroma write — take backups with the
+  investigate the backup window (in-flight Qdrant write — take backups with the
   API stopped).
 - Restore-content mismatch → stop; do not promote; escalate per the incident
   runbook.

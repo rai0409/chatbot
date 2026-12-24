@@ -422,7 +422,7 @@ docker compose up --build
 ```
 
 The API listens on port 8000 with a `/health` healthcheck. Runtime data stays
-on the host via bind mounts: `vectorstore/` (Chroma), `index/` (canonical
+on the host via bind mounts: `vectorstore/` (local only, external Qdrant needs separate snapshots), `index/` (canonical
 JSONL corpus), `data/` (approved Q&A), and `runs/` (audit/eval output). The
 image itself contains only code; see `.dockerignore`.
 
@@ -486,9 +486,9 @@ Then ingest:
 PYTHONPATH=. .venv/bin/python scripts/ingest_canonical_jsonl.py index/your_doc.jsonl --reset
 ```
 
-### Chroma collection rebuild / alignment
+### Qdrant collection rebuild / alignment
 
-When rebuilding the vectorstore, the Chroma collection should be built from the same canonical JSONL corpus used by the BM25 index.
+When rebuilding the vectorstore, the Qdrant collection should be built from the same canonical JSONL corpus used by the BM25 index.
 
 Do not overwrite the current production collection directly. Create a candidate collection first, audit it, and promote it only after regression checks pass.
 
@@ -513,7 +513,7 @@ Expected:
 116
 ```
 
-Create a new candidate Chroma collection:
+Create a new candidate Qdrant collection:
 
 ```bash
 PYTHONPATH=. .venv/bin/python scripts/ingest_canonical_jsonl.py \
@@ -538,7 +538,7 @@ PYTHONPATH=. .venv/bin/python tools/stamp_chroma_collection_fingerprint.py \
   --output artifacts/manual_collection_rebuild/embedding_fingerprint.json
 ```
 
-Audit BM25 / Chroma corpus alignment:
+Audit BM25 / Qdrant corpus alignment:
 
 ```bash
 PYTHONPATH=. .venv/bin/python tools/audit_corpus_alignment.py \

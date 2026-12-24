@@ -135,29 +135,15 @@ def test_query_embedding_batch_embeds_all_queries_once(monkeypatch):
     assert second == [0.1, 1.0]
 
 
-def test_get_vectorstore_reuses_client_and_reset_clears(monkeypatch):
-    created = []
-
-    class FakeCollection:
-        name = "fake"
-        metadata = {}
-
-    class FakeClient:
-        def __init__(self, path=None):
-            created.append(path)
-
-        def get_or_create_collection(self, name, metadata=None):
-            return FakeCollection()
-
-    monkeypatch.setattr(store.chromadb, "PersistentClient", FakeClient)
-    store.reset_vectorstore_clients()
+def test_get_vectorstore_reuses_client_and_reset_clears(monkeypatch, tmp_path):
+    monkeypatch.setenv("QDRANT_PATH", str(tmp_path))
+    def client():
+        return store.get_vectorstore(verify_embedding_fingerprint=False)._client
     try:
-        store.get_vectorstore(verify_embedding_fingerprint=False)
-        store.get_vectorstore(verify_embedding_fingerprint=False)
-        assert len(created) == 1
-
+        first = client()
+        assert client() is first
         store.reset_vectorstore_clients()
-        store.get_vectorstore(verify_embedding_fingerprint=False)
-        assert len(created) == 2
+        store.reset_vectorstore_clients()
+        assert client() is not first
     finally:
         store.reset_vectorstore_clients()

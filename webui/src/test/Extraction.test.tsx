@@ -111,6 +111,7 @@ describe("the extraction review page", () => {
     const opener = await screen.findByRole("button", { name: "請求書番号 12O45" });
     fireEvent.click(opener);
     const box = await screen.findByRole("textbox", { name: "補正後の文字" });
+    await waitFor(() => expect(box).toHaveFocus());
     fireEvent.keyDown(box, { key: "Escape" });
     expect(screen.queryByRole("textbox", { name: "補正後の文字" })).toBeNull();
     expect(opener).toHaveFocus();

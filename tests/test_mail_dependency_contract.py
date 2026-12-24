@@ -24,7 +24,10 @@ def test_cpu_dependency_closure():
     additions = pins("requirements-mail-eval.lock.txt")
     cpu = pins("requirements-mail-torch.lock.txt")
     embedding = pins("requirements-embedding.lock.txt")
-    assert len(additions) == 22
+    assert len(additions) == 23
+    assert "lightgbm" not in (base | additions | cpu | embedding)
+    assert {"python-dateutil", "six", "scikit-learn"} <= additions.keys()
+    assert {"filelock", "fsspec"} <= cpu.keys()
     assert not (base.keys() & additions.keys() or cpu.keys() & (base.keys() | additions.keys()))
     installed = base | additions | cpu
     for name, (version, _) in installed.items():

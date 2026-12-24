@@ -1,10 +1,10 @@
 """Qdrant behind the Chroma collection interface used by this code base (v2_06).
 
-store.get_vectorstore() returns QdrantCollection when VECTOR_BACKEND=qdrant;
+store.get_vectorstore() defaults to Qdrant on new installations;
 retrieval, ingestion and evaluation keep calling the Chroma-style methods
 (query / get / upsert / add / delete / count / modify / metadata / name).
 
-Connection: QDRANT_URL (default http://127.0.0.1:6333) and QDRANT_API_KEY, or
+Connection: QDRANT_URL plus QDRANT_API_KEY, or
 QDRANT_PATH for the embedded local mode (development only: no HNSW, no
 quantization). Vectors are cosine; the collection is created on the first
 upsert with the vector size of that batch.
@@ -105,14 +105,45 @@ def with_retry(call, *args, **kwargs):
 
 
 def backend_name() -> str:
-    return str(os.getenv("VECTOR_BACKEND", "chroma")).strip().lower() or "chroma"
+    selected = os.getenv("VECTOR_BACKEND", "").strip().lower()
+    if selected:
+        if selected != "qdrant":
+            raise ValueError("VECTOR_BACKEND must be qdrant")
+        return selected
+    # An old deployment may have QDRANT_URL set in its sample .env even
+    # though all of its documents still live in the original store.
+    root = Path(config.VECTORSTORE_DIR)
+    for marker in ("chroma.sqlite3", "chroma-collections.parquet", "chroma-embeddings.parquet"):
+        try:
+            (root / marker).lstat()
+        except FileNotFoundError:
+            continue
+        raise RuntimeError(
+            "Existing Chroma data detected. Verify migration before selecting VECTOR_BACKEND explicitly."
+        )
+    return "qdrant"
+
+
+def _connection_settings() -> tuple[str, str]:
+    backend_name()
+    path = os.getenv("QDRANT_PATH", "").strip()
+    url = os.getenv("QDRANT_URL", "").strip()
+    if path and os.getenv("APP_ENV", "").strip().lower() == "production":
+        raise RuntimeError("QDRANT_PATH must be empty in production")
+    if path or url:
+        return path, url
+    if os.getenv("VECTOR_BACKEND", "").strip().lower() == "qdrant":
+        # Preserve the server address of explicit Qdrant deployments.
+        return "", "http://127.0.0.1:6333"
+    if os.getenv("APP_ENV", "").strip().lower() not in {"", "dev", "development", "local", "test"}:
+        raise RuntimeError("Configure QDRANT_URL or QDRANT_PATH for this environment")
+    return str(Path(config.VECTORSTORE_DIR) / "qdrant"), ""
 
 
 def _client():
     from qdrant_client import QdrantClient
 
-    path = str(os.getenv("QDRANT_PATH", "")).strip()
-    url = os.getenv("QDRANT_URL", "http://127.0.0.1:6333")
+    path, url = _connection_settings()
     key = f"path:{path}" if path else f"url:{url}"
     with _CLIENT_LOCK:
         client = _CLIENT.get(key)
@@ -175,10 +206,9 @@ def close_clients() -> None:
 
 
 def health() -> Dict[str, Any]:
-    if backend_name() != "qdrant":
-        return {}
     started = time.monotonic()
     try:
+        backend_name()
         with_retry(_client().get_collections)
         return {"qdrant": {"ok": True, "ms": round((time.monotonic() - started) * 1000, 1)}}
     except Exception as exc:  # noqa: BLE001

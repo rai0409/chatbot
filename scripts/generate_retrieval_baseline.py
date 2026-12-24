@@ -34,7 +34,7 @@ from scripts import (  # noqa: E402
 
 
 SCHEMA_VERSION = "current_retrieval_baseline.v2"
-INDEX_SCHEMA_VERSION = "canonical-jsonl+chroma.v1"
+INDEX_SCHEMA_VERSION = "canonical-jsonl+qdrant.v1"
 SECRET_KEY_PARTS = ("api_key", "apikey", "password", "secret", "credential")
 CORPUS_METADATA_FIELDS = (
     "aliases",
@@ -252,9 +252,7 @@ def reranker_fingerprint() -> str:
 
 
 def _collection_records() -> tuple[list[dict[str, Any]], int | None, int, dict[str, Any]]:
-    client = store._get_persistent_client(config.VECTORSTORE_DIR)
-    name = config.resolve_chroma_collection_name()
-    collection = client.get_collection(name=name)
+    collection = store.get_vectorstore(create_if_missing=False, verify_embedding_fingerprint=False)
     payload = collection.get(include=["documents", "metadatas", "embeddings"])
     ids = list(payload.get("ids") or [])
     documents = list(payload.get("documents") or [])

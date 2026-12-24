@@ -83,15 +83,13 @@ def production_problems() -> List[str]:
         problems.append("CORS_ALLOW_ORIGINS must list origins, not *")
     if _env("ALLOWED_HOSTS") == "*" or "*" in [h.strip() for h in _env("ALLOWED_HOSTS").split(",")]:
         problems.append("ALLOWED_HOSTS must list host names, not *")
-    # Stage 14: Chroma's local store is not safe for several processes (one
-    # worker writing while others read sees stale or broken data).
     try:
         workers = int(_env("WEB_CONCURRENCY") or 1)
     except ValueError:
         workers = 1
-    if workers > 1 and (_env("VECTOR_BACKEND") or "chroma").lower() == "chroma":
-        problems.append("VECTOR_BACKEND=qdrant when WEB_CONCURRENCY > 1 (Chroma is single-process)")
-    if (_env("VECTOR_BACKEND") or "chroma").lower() == "qdrant" and _env("QDRANT_PATH"):
+    if _env("VECTOR_BACKEND").lower() != "qdrant":
+        problems.append("VECTOR_BACKEND=qdrant" + (" when WEB_CONCURRENCY > 1" if workers > 1 else ""))
+    if _env("QDRANT_PATH"):
         problems.append("QDRANT_PATH must be empty in production (embedded Qdrant is for development)")
     # --- commercial fixes (tools/apply_commercial_fixes.py, F1) -------------
     # A generated answer may only reach the user after every bullet was checked

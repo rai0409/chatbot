@@ -39,13 +39,7 @@ def _point_store_at(monkeypatch, vectorstore_dir: Path) -> None:
     monkeypatch.delenv("CHROMA_COLLECTION", raising=False)
     monkeypatch.setattr(config, "VECTORSTORE_DIR", str(vectorstore_dir))
     monkeypatch.setattr(config, "VECTORSTORE_COLLECTION_NAME", NONPROD_COLLECTION)
-    # The installed chromadb rejects a multi-key `where` ({searchable, tenant_id})
-    # unless wrapped in $and. We do not change _build_base_where (retrieval /
-    # isolation semantics are out of scope here); IGNORE_SEARCHABLE is an
-    # existing config flag that yields a single-key tenant `where`, so the
-    # tenant_id filter + _tenant_matches post-filter isolation path is exercised
-    # against real chroma. See docs/reports for the chroma where-clause note.
-    monkeypatch.setattr(config, "IGNORE_SEARCHABLE", True)
+    monkeypatch.setattr(config, "IGNORE_SEARCHABLE", False)
     store.reset_vectorstore_clients()
 
 

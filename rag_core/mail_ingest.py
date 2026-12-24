@@ -16,7 +16,7 @@ msg は、eml に変換してから入れる（このモジュールは msg を�
   （メール・引用ブロック・引用の分割で分かる 1 通の、どこにある行か）・pattern / header（表層の形。実名の一覧は使わない）・
   text / layout / ja / morph（文字種・文体・予約済み品詞列。値は -1）・context（前後 2 行の主な値）・
   stack.ngram（文字 1〜3 gram の TF-IDF ＋ LR の確率。交差検証の予測を重ねる）。
-  判定器は LightGBM（多クラス）。木の数は、内側の交差検証で R@10（本文誤削除を 100 通あたり 10 行に抑えたときの
+  判定器は HGB（多クラス）。木の数は、内側の交差検証で R@10（本文誤削除を 100 通あたり 10 行に抑えたときの
   再現率）を基準に本数を選ぶ。
   判定（rag_core/noise_decision.py。形式に依存しない）: 同じ交差検証の確率から、消すしきい値（本文誤削除の予算
   10 行／100 通）と、印を付けて残す帯（予算 30 行）を決めてモデルに保存する。連絡先・日時・挨拶・宛先継続・構造ヘッダを校正時に監査する。
@@ -39,7 +39,7 @@ msg は、eml に変換してから入れる（このモジュールは msg を�
          ノイズ除去なし（構造化・引用・スレッドだけ）: --model を付けずに --no-noise
   削除には training と独立校正済み --policy が必要。evidence は KEEP または FLAG。
   印を付けた行は本文に残し、removed.csv に action=flag で出す。
-学習・評価・ノイズ除去には numpy・scikit-learn・lightgbm・joblib が要る（評価・学習のゴールドの読み込みには pandas・pyarrow も）。
+学習・評価・ノイズ除去には numpy・scikit-learn・joblib が要る（評価・学習のゴールドの読み込みには pandas・pyarrow も）。
 CRF（train の既定。--no-crf で外す）の学習と、CRF を付けたモデルの判定には python-crfsuite が要る。
 品詞の列は固定値とする。埋め込みには sentence-transformers、--seq の学習には torch が要る
 （--seq のモデルの推論は numpy だけ）。埋め込みモデルは、インターネットに出ずに、ローカルのフォルダから読む。
@@ -1306,7 +1306,7 @@ def line_features(lines: Sequence[Line], stats: LineStats, sender: str, *, featu
 
 
 # =============================================================================
-# 6. モデル（文字 n-gram の LR を LightGBM に重ねる。行の並びの平滑化）
+# 6. モデル（文字 n-gram の LR を HGB に重ねる。行の並びの平滑化）
 # =============================================================================
 NG_COLS = ([f"stack.ngram.{c}" for c in LABELS] + [f"stack.ngram_prev.{c}" for c in LABELS]
            + [f"stack.ngram_next.{c}" for c in LABELS])
@@ -1314,14 +1314,11 @@ EMB_COLS = ([f"stack.embedding.{c}" for c in LABELS] + [f"stack.embedding_prev.{
             + [f"stack.embedding_next.{c}" for c in LABELS])
 MAIL_COLS = [f"stack.mail_share.{c}" for c in LABELS]
 STACK_COLS = {"ng": NG_COLS, "emb": EMB_COLS, "mail": MAIL_COLS}
-LGB_PARAMS = {
-    "objective": "multiclass", "num_class": len(LABELS), "learning_rate": 0.06, "num_leaves": 15,
-    "min_data_in_leaf": 20, "feature_fraction": 0.7, "bagging_fraction": 0.8, "bagging_freq": 1,
-    "lambda_l2": 1.0, "verbose": -1,
-}
-LGB_ROUNDS = 400               # 本数を固定するとき（--rounds N）の既定
-LGB_MAX_ROUNDS = 1200          # 本数を選ぶときの上限（学習率 0.06）
-LGB_ROUND_STEP = 50
+HGB_PARAMS = {"learning_rate": 0.06, "max_leaf_nodes": 15, "min_samples_leaf": 8,
+              "l2_regularization": 1.0}
+HGB_ROUNDS = 400
+HGB_MAX_ROUNDS = 400
+HGB_ROUND_STEP = 50
 BODY_FP_BUDGET = 10.0          # 本文誤削除の予算（100 通あたりの行数）。木の数としきい値をこれで決める
 FLAG_BUDGET = 30.0             # 印を付けて残す帯の広さ（この予算で消すことになる行に印を付ける）
 
@@ -1537,7 +1534,7 @@ class MailShare:
         return np.repeat(self.predict(mail_vector(x, ng)[None, :]), len(x), axis=0)
 
 
-# ---- 行の並びの線形連鎖 CRF（LightGBM の確率の上。周辺確率を LightGBM の確率と平均する） ----------------------
+# ---- 行の並びの線形連鎖 CRF（HGB の確率の上。周辺確率を HGB の確率と平均する） ----------------------
 CRF_STRUCT = ("part.in_header", "layout.is_separator", "signature_zone.inside", "layout.quote_depth",
               "position.lines_to_end")
 
@@ -1577,7 +1574,7 @@ class LineCRF:
         return out
 
     def fit(self, seqs: Sequence[tuple[Any, Feats, Sequence[str]]], work_dir: Path) -> LineCRF:
-        """seqs: (LightGBM の交差検証の確率 (n, 8), 特徴量, 正解ラベル)。学習は一時ファイル経由（work_dir の中）。"""
+        """seqs: (HGB の交差検証の確率 (n, 8), 特徴量, 正解ラベル)。学習は一時ファイル経由（work_dir の中）。"""
         import pycrfsuite
 
         tr = pycrfsuite.Trainer(verbose=False)
@@ -1679,7 +1676,7 @@ def smooth_proba(proba, trans, start, weight: float):
     return (1 - weight) * proba + weight * post
 
 
-# ---- 行の並びのモデル（BiGRU。LightGBM の確率への残差） ---------------------------------------
+# ---- 行の並びのモデル（BiGRU。HGB の確率への残差） ---------------------------------------
 SEQ_FEATS = ("layout.quote_depth", "layout.blank_lines_before", "signature_zone.inside", "part.in_header", "part.is_inline_context", "header.field", "layout.is_separator", "text.chars",
              "position.relative", "text.has_period", "pattern.greeting", "pattern.contact_only", "ja.ends_polite", "frequency.mail_rate", "frequency.sender_rate")
 SEQ_HIDDEN = 32
@@ -1687,7 +1684,7 @@ _LOGP_FLOOR = 1e-6
 
 
 def seq_inputs(p, feats: Feats):
-    """BiGRU の入力: LightGBM の確率 (n, 8) ＋ 構造の値（尺度をそろえる。無い列は 0）。"""
+    """BiGRU の入力: HGB の確率 (n, 8) ＋ 構造の値（尺度をそろえる。無い列は 0）。"""
     import numpy as np
 
     cols = []
@@ -1730,7 +1727,7 @@ def _gru_np(x, w_ih, w_hh, b_ih, b_hh, reverse: bool):
 
 
 def seq_predict(w: dict, p, feats: Feats):
-    """学習済みの BiGRU で、LightGBM の確率を補正する（numpy だけ）。"""
+    """学習済みの BiGRU で、HGB の確率を補正する（numpy だけ）。"""
     import numpy as np
 
     if len(p) == 0:
@@ -1746,9 +1743,9 @@ def seq_predict(w: dict, p, feats: Feats):
 
 def train_seq(samples: Sequence[tuple[Any, Feats, Sequence[int], str]], *, seed: int, max_epochs: int = 60,
               patience: int = 8, valid_ratio: float = 0.15, log: Any = None) -> dict:
-    """samples: (LightGBM の確率（交差検証の予測）, 特徴量, 正解のラベル番号（採点しない行は -100）, グループ)。
+    """samples: (HGB の確率（交差検証の予測）, 特徴量, 正解のラベル番号（採点しない行は -100）, グループ)。
     グループ単位で検証を取り分けて、エポック数を打ち切りで決め、全部で学習し直す。出力層は 0 で始めるので、
-    学習の前は LightGBM の確率そのもの（少ないデータで、元より悪くなりにくい）。"""
+    学習の前は HGB の確率そのもの（少ないデータで、元より悪くなりにくい）。"""
     import numpy as np
     import torch
 
@@ -1841,11 +1838,17 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def _model_runtime():
+    from importlib.metadata import version
+
+    return {name: version(name) for name in ("numpy", "scipy", "scikit-learn", "joblib")}
+
+
 def _lib_versions() -> dict[str, str]:
     from importlib.metadata import PackageNotFoundError, version
 
     out = {"python": sys.version.split()[0]}
-    for name in ("numpy", "scikit-learn", "lightgbm", "joblib", "sentence-transformers", "torch", "sudachipy",
+    for name in ("numpy", "scikit-learn", "joblib", "sentence-transformers", "torch", "sudachipy",
                  "sudachidict_core"):
         try:
             out[name] = version(name)
@@ -1855,13 +1858,13 @@ def _lib_versions() -> dict[str, str]:
 
 
 class NoiseModel:
-    """学習済みの行分類器（LightGBM ＋ n-gram LR ＋ 任意で メールの構成比・CRF・埋め込みの MLP・BiGRU ＋ 遷移確率）。"""
+    """学習済みの行分類器（HGB ＋ n-gram LR ＋ 任意で メールの構成比・CRF・埋め込みの MLP・BiGRU ＋ 遷移確率）。"""
 
-    FILES = ("model.txt", "ngram.joblib", "meta.json")
+    FILES = ("hgb.joblib", "ngram.joblib", "meta.json")
     OPTIONAL_FILES = ("emb_head.joblib", "seq.npz", "mail_share.npz", "crf.crfsuite")
 
     def __init__(self, booster: Any, feature_names: list[str], ngram: NgramLR | None, trans, start, *,
-                 feature_set: str, kind: str = "lightgbm", info: dict | None = None,
+                 feature_set: str, kind: str = "hgb", info: dict | None = None,
                  emb: EmbedMLP | None = None, seq: dict | None = None, mail: MailShare | None = None,
                  crf: LineCRF | None = None, crf_weight: float = 0.5) -> None:
         self.booster = booster
@@ -1971,13 +1974,16 @@ class NoiseModel:
 
         if self.seq is not None and self.crf is not None:
             raise ValueError("incompatible sequence components")
-        if self.kind != "lightgbm":
-            raise ValueError("保存できるのは lightgbm のモデルだけです")
+        if self.kind != "hgb":
+            raise ValueError("保存できるのは hgb のモデルだけです")
+        if (out / "model.txt").exists():
+            raise ValueError("use a fresh model directory")
         if any((out / part).exists() for part in set(self.OPTIONAL_FILES) - set(self.files)):
             raise ValueError("output contains obsolete model parts")
         out.mkdir(parents=True, exist_ok=True)
-        self.booster.save_model(str(out / "model.txt"))
-        # 保存するのは scikit-learn の部品（ベクトル化器と LR）だけにする。このモジュールのクラス（NgramLR）ごと保存すると、
+        _class_indices(self.booster)
+        joblib.dump(self.booster, out / "hgb.joblib")
+        # n-gram はベクトル化器と LR のみ保存する。このモジュールのクラス（NgramLR）ごと保存すると、
         # スクリプトとして実行したとき「__main__.NgramLR」として記録され、chatbot から import して読むと失敗する
         joblib.dump({"vec": self.ngram.vec, "lr": self.ngram.lr}, out / "ngram.joblib")
         if self.emb is not None:
@@ -1991,7 +1997,8 @@ class NoiseModel:
         embed = self.emb.embedder if self.emb is not None else None
         embed_meta = ({"name": embed.model_dir.name, "digest": embed.digest, "prefix": embed.prefix,
                        "max_chars": EMB_MAX_CHARS} if embed is not None else None)
-        meta = {**self.info, "embed": embed_meta, "n_features": len(self.feature_names), "seq": self.seq is not None, "sudachi": False, "version": VERSION, "kind": self.kind, "feature_set": self.feature_set, "labels": list(LABELS),
+        meta = {**self.info, "rounds": int(self.booster.n_iter_), "format": "mail-hgb-v1", "runtime": _model_runtime(),
+                "class_indices": _class_indices(self.booster).tolist(), "embed": embed_meta, "n_features": len(self.feature_names), "seq": self.seq is not None, "sudachi": False, "version": VERSION, "kind": self.kind, "feature_set": self.feature_set, "labels": list(LABELS),
                 "feature_names": self.feature_names, "trans": self.trans.tolist(), "start": self.start.tolist(),
                 "files": list(self.files), "crf_weight": self.crf_weight,
                 "crf_params": self.crf.params if self.crf else None}
@@ -2011,7 +2018,6 @@ class NoiseModel:
         import io
 
         import joblib
-        import lightgbm as lgb
         import numpy as np
 
         folder, sums = folder.resolve(), sums.resolve()
@@ -2045,9 +2051,15 @@ class NoiseModel:
         # meta.json を先に照合し、その中の部品の一覧（照合済み）に従って、残りを照合する
         blobs["meta.json"] = read("meta.json")
         meta = json.loads(blobs["meta.json"].decode("utf-8"))
-        if (meta.get("version") != VERSION or meta.get("kind") != "lightgbm" or meta.get("sudachi") is not False
+        if (meta.get("version") != VERSION or meta.get("kind") != "hgb" or meta.get("sudachi") is not False
                 or meta.get("feature_set") not in FEATURE_SETS or meta.get("labels") != list(LABELS)):
             raise SystemExit("[中止] incompatible model metadata or morphology")
+        classes = meta.get("class_indices")
+        if (meta.get("format") != "mail-hgb-v1" or meta.get("runtime") != _model_runtime()
+                or not isinstance(classes, list) or len(classes) < 2
+                or any(type(c) is not int or not 0 <= c < len(LABELS) for c in classes)
+                or classes != sorted(set(classes)) or classes[0] != 0):
+            raise SystemExit("[中止] incompatible classifier or runtime")
         files = meta.get("files")
         if not isinstance(files, list) or len(files) != len(set(files)) or set(files) != set(expected):
             raise SystemExit("[中止] inconsistent model manifest")
@@ -2099,9 +2111,14 @@ class NoiseModel:
             raise SystemExit("[中止] モデルのラベルの並びが、このコードと違います")
         if meta.get("feature_set", "plus") not in FEATURE_SETS:
             raise SystemExit(f"[中止] このコードが知らない特徴量の組です: {meta.get('feature_set')}")
-        booster = lgb.Booster(model_str=blobs["model.txt"].decode("utf-8"))
-        if booster.num_model_per_iteration() != len(LABELS) or booster.num_feature() != len(meta["feature_names"]):
-            raise SystemExit("[中止] モデルの列の数が、meta.json の特徴量の数と一致しません（部品の取り違え）")
+        from sklearn.ensemble import HistGradientBoostingClassifier
+
+        booster = joblib.load(io.BytesIO(blobs["hgb.joblib"]))
+        if (type(booster) is not HistGradientBoostingClassifier
+                or booster.n_features_in_ != len(meta["feature_names"])
+                or _class_indices(booster).tolist() != classes
+                or booster.n_iter_ != meta.get("rounds")):
+            raise SystemExit("[中止] incompatible classifier columns, labels or iterations")
         skip = ("n_features", "version", "feature_names", "trans", "start", "labels", "kind", "feature_set", "files",
                 "crf_weight", "crf_params", "sudachi")
         info = {k: v for k, v in meta.items() if k not in skip}
@@ -2139,44 +2156,68 @@ def compute_threads() -> int:
     return max(1, (os.cpu_count() or 2) // 2)
 
 
-def _lgb_params(seed: int) -> dict:
-    return {**LGB_PARAMS, "seed": seed, "bagging_seed": seed, "feature_fraction_seed": seed,
-            "num_threads": compute_threads()}
+HGB_SPACE = {"max_leaf_nodes": [7, 15, 31], "min_samples_leaf": [5, 8, 20],
+             "l2_regularization": [0.0, 1.0, 5.0], "learning_rate": [0.03, 0.06, 0.1]}
 
 
-LGB_SPACE = {"num_leaves": [7, 15, 31, 63], "min_data_in_leaf": [5, 10, 20, 40, 80],
-             "feature_fraction": [0.4, 0.6, 0.8, 1.0], "bagging_fraction": [0.6, 0.8, 1.0],
-             "lambda_l2": [0.0, 1.0, 5.0, 20.0], "learning_rate": [0.03, 0.06, 0.1]}
+def _class_indices(model):
+    import numpy as np
+
+    classes = np.asarray(model.classes_)
+    if (classes.ndim != 1 or classes.dtype.kind not in "iu" or len(classes) < 2
+            or len(set(classes)) != len(classes) or (classes < 0).any()
+            or (classes >= len(LABELS)).any() or 0 not in classes):
+        raise ValueError("invalid label mapping or missing body class")
+    return classes
+
+
+def _aligned(model, values, count):
+    import numpy as np
+
+    indices = _class_indices(model)
+    if np.shape(values) != (count, len(indices)):
+        raise ValueError("probability column count mismatch")
+    result = np.zeros((count, len(LABELS)), dtype=float)
+    result[:, indices] = values
+    return valid_proba(result, count)
+
+
+def _stages(x, y, tr, va, params, seed, top, step):
+    # One fit per group fold. Never split individual lines for early stopping.
+    if step < 1 or top < 1:
+        raise ValueError("invalid iteration grid")
+    model = train_booster(x[tr], y[tr], kind="hgb", seed=seed, rounds=top, params=params)
+    validation = x[va]
+    for iteration, values in enumerate(model.staged_predict_proba(validation), 1):
+        if iteration % step == 0 or iteration == top:
+            yield iteration, _aligned(model, values, len(va))
 
 
 def max_rounds_for(params: dict | None) -> int:
-    """学習率に合わせた木の本数の上限（学習率 0.06 で LGB_MAX_ROUNDS）。"""
-    lr = float((params or {}).get("learning_rate", LGB_PARAMS["learning_rate"]))
-    return min(2400, int(LGB_MAX_ROUNDS * LGB_PARAMS["learning_rate"] / lr))
+    """学習率に合わせた木の本数の上限（学習率 0.06 で HGB_MAX_ROUNDS）。"""
+    lr = float((params or {}).get("learning_rate", HGB_PARAMS["learning_rate"]))
+    return min(2400, int(HGB_MAX_ROUNDS * HGB_PARAMS["learning_rate"] / lr))
 
 
-def tune_lgb(x, y, row_groups, row_mails, *, seed: int, n_candidates: int, time_budget: float | None = None,
-             inner_folds: int = 3, budget: float = BODY_FP_BUDGET, step: int = LGB_ROUND_STEP) -> tuple[dict, list]:
-    """LightGBM のハイパーパラメータを、内側の交差検証の R@budget で探す（無作為な候補 ＋ 逐次半減）。
+def tune_hgb(x, y, row_groups, row_mails, *, seed: int, n_candidates: int, time_budget: float | None = None,
+             inner_folds: int = 3, budget: float = BODY_FP_BUDGET, step: int = HGB_ROUND_STEP) -> tuple[dict, list]:
+    """HGB のハイパーパラメータを、内側の交差検証の R@budget で探す（無作為な候補 ＋ 逐次半減）。
     既定の設定を必ず候補に入れる。木の本数は、候補ごとに最良の本数で比べる。"""
-    import lightgbm as lgb
     import numpy as np
     from sklearn.model_selection import GroupKFold
 
     groups, mails = np.asarray(row_groups), np.asarray(row_mails)
     folds = list(GroupKFold(n_splits=min(inner_folds, len(np.unique(groups)))).split(x, y, groups))
-    default = {k: LGB_PARAMS[k] for k in LGB_SPACE}
-    cands = na.sample_candidates(LGB_SPACE, n_candidates, seed=seed, default=default)
+    default = {k: HGB_PARAMS[k] for k in HGB_SPACE}
+    cands = na.sample_candidates(HGB_SPACE, n_candidates, seed=seed, default=default)
 
     def score(params: dict, f: int) -> float:
         tr, va = folds[f]
         top = max_rounds_for(params)
-        b = lgb.train({**_lgb_params(seed), **params}, lgb.Dataset(x[tr], label=y[tr]), num_boost_round=top)
         n_m = len(np.unique(mails[va]))
         is_noise = (y[va] != 0).tolist()
         best = 0.0
-        for r in range(step, top + 1, step):
-            p = b.predict(x[va], num_iteration=r, num_threads=compute_threads())
+        for _, p in _stages(x, y, tr, va, params, seed, top, step):
             best = max(best, recall_at_budget((1 - p[:, 0]).tolist(), is_noise, n_m, (budget,))[f"R@{budget:g}"])
         return best
 
@@ -2186,13 +2227,12 @@ def tune_lgb(x, y, row_groups, row_mails, *, seed: int, n_candidates: int, time_
 
 
 def select_rounds(x, y, row_groups, row_mails, *, seed: int, max_rounds: int | None = None,
-                  step: int = LGB_ROUND_STEP, budget: float = BODY_FP_BUDGET, inner_folds: int = 3,
+                  step: int = HGB_ROUND_STEP, budget: float = BODY_FP_BUDGET, inner_folds: int = 3,
                   tol: float = 0.002, params: dict | None = None) -> tuple[int, dict]:
     """木の数を、学習側の内側の交差検証（評価と同じ単位で分ける）で決める。基準は対数損失ではなく、
     本文誤削除を 100 通あたり budget 行に抑えたときの再現率（R@budget）。
     最良から tol 以内の、最も少ない本数を選ぶ。
     返り値: (本数, {"curve": 本数ごとの R@budget, "oof": その本数での検証の確率, "y": 正解, "mails": メール番号})"""
-    import lightgbm as lgb
     import numpy as np
     from sklearn.model_selection import GroupKFold
 
@@ -2200,15 +2240,13 @@ def select_rounds(x, y, row_groups, row_mails, *, seed: int, max_rounds: int | N
     mails = np.asarray(row_mails)
     n_groups = len(np.unique(groups))
     if n_groups < 2:
-        return LGB_ROUNDS, {}
+        return HGB_ROUNDS, {}
     max_rounds = max_rounds or max_rounds_for(params)
-    grid = list(range(step, max_rounds + 1, step))
+    grid = [*range(step, max_rounds, step), max_rounds]
     oof = {r: np.zeros((len(y), len(LABELS))) for r in grid}
     for tr, va in GroupKFold(n_splits=min(inner_folds, n_groups)).split(x, y, groups):
-        b = lgb.train({**_lgb_params(seed), **(params or {})}, lgb.Dataset(x[tr], label=y[tr]),
-                      num_boost_round=max_rounds)
-        for r in grid:
-            oof[r][va] = b.predict(x[va], num_iteration=r, num_threads=compute_threads())
+        for r, values in _stages(x, y, tr, va, params, seed, max_rounds, step):
+            oof[r][va] = values
     is_noise = y != 0
     n_mails = len(np.unique(mails))
     curve = {r: recall_at_budget(1 - oof[r][:, 0], is_noise, n_mails, (budget,))[f"R@{budget:g}"] for r in grid}
@@ -2238,17 +2276,15 @@ def set_policies(info: dict, proba, y, mails) -> None:
     info["policy_label"] = calibrate_policy(proba, y, mails, per_label=True).to_dict()
 
 
-def train_booster(x, y, *, kind: str, seed: int, rounds: int = LGB_ROUNDS, params: dict | None = None):
-    if kind == "lightgbm":
-        import lightgbm as lgb
-
-        return lgb.train({**_lgb_params(seed), **(params or {})}, lgb.Dataset(x, label=y), num_boost_round=rounds)
+def train_booster(x, y, *, kind: str, seed: int, rounds: int = HGB_ROUNDS, params: dict | None = None):
     if kind == "hgb":
         from sklearn.ensemble import HistGradientBoostingClassifier
 
-        return HistGradientBoostingClassifier(max_iter=LGB_ROUNDS, learning_rate=0.06, max_leaf_nodes=15,
-                                              min_samples_leaf=8, l2_regularization=1.0, early_stopping=True,
-                                              n_iter_no_change=30, random_state=seed).fit(x, y)
+        options = {**HGB_PARAMS, **(params or {})}
+        model = HistGradientBoostingClassifier(max_iter=rounds, random_state=seed,
+                                                early_stopping=False, **options).fit(x, y)
+        _class_indices(model)
+        return model
     if kind == "catboost":
         from catboost import CatBoostClassifier
 
@@ -2260,13 +2296,11 @@ def train_booster(x, y, *, kind: str, seed: int, rounds: int = LGB_ROUNDS, param
 def predict_booster(model: Any, kind: str, x):
     import numpy as np
 
-    if kind == "lightgbm":
-        return model.predict(x, num_threads=compute_threads())
-    p = model.predict_proba(x)
-    out = np.zeros((len(x), len(LABELS)))
-    for j, c in enumerate(model.classes_):
-        out[:, int(c)] = p[:, j]
-    return out
+    if kind not in ("hgb", "catboost"):
+        raise ValueError("unknown classifier")
+    if not len(x):
+        return np.empty((0, len(LABELS)))
+    return _aligned(model, model.predict_proba(x), len(x))
 
 
 # =============================================================================
@@ -2375,6 +2409,8 @@ def audit_mail_rules(mails: Sequence[GoldMail], feats: dict[int, Feats], profile
 
 
 _PROTECTED_FACT = re.compile(
+    r"差し戻し|却下|撤回|承認不可|未決裁|発注停止|要再提出|"
+    r"(?<![0-9.])[0-9]+(?:[.][0-9]+)?[ ]*(?:kg|mg|ml|個|缶|台|本|箱)[ ]*(?:以下|以上|未満|以内|超過)|"
     r"未承認|禁止|取消|取り消|訂正|保留|条件|期限|緊急|まで|ない|ません|場合|[¥￥$]|\d[\d,]*円|"
     r"[a-z]+[-_]\d|do not|not approved|cancel|pending|deadline|emergency|unless|only if", re.I)
 
@@ -2559,7 +2595,7 @@ def ngram_features(train: Sequence[GoldMail], target: Sequence[GoldMail], groups
     return stack_features(train, target, groups, NgramLR, inner_folds)
 
 
-# 特徴量の並列計算（fork できる OS だけ。子は行特徴量を計算し、LightGBM・torch は使わない）
+# 特徴量の並列計算（fork できる OS だけ。子は行特徴量を計算し、HGB・torch は使わない）
 _POOL: dict[str, Any] = {}
 
 
@@ -2620,18 +2656,18 @@ def fit_on(train: Sequence[GoldMail], feats: dict[int, Feats], stacked: dict[str
     info: dict[str, Any] = {}
     cv: dict = {}
     params: dict | None = None
-    if tune and kind == "lightgbm":
+    if tune and kind == "hgb":
         # tune 個の候補（既定を含む）から、内側の交差検証で最良の設定を選ぶ
-        params, record = tune_lgb(x_all, y_all, gs, ms, seed=seed, n_candidates=tune, time_budget=tune_time)
-        info["lgb_params"], info["tuning"] = params, record
+        params, record = tune_hgb(x_all, y_all, gs, ms, seed=seed, n_candidates=tune, time_budget=tune_time)
+        info["hgb_params"], info["tuning"] = params, record
     if rounds is None:
-        if kind == "lightgbm":
+        if kind == "hgb":
             rounds, cv = select_rounds(x_all, y_all, gs, ms, seed=seed, params=params)
             if cv:
                 set_policies(info, cv["oof"], cv["y"], cv["mails"])
             info["round_curve"] = {str(r): round(v, 4) for r, v in cv.get("curve", {}).items()}
         else:
-            rounds = LGB_ROUNDS
+            rounds = HGB_ROUNDS
     booster = train_booster(x_all, y_all, kind=kind, seed=seed, rounds=rounds, params=params)
     trans, start = fit_transitions(m.labels[:min(m.limit, len(m.lines))] for m in train)
     model = NoiseModel(booster, names + _stack_names(stacked), ngram, trans, start, feature_set=feature_set, kind=kind,
@@ -2679,7 +2715,7 @@ CRF_WEIGHTS = (0.25, 0.5, 0.75)
 
 def attach_crf(model: NoiseModel, train: Sequence[GoldMail], feats: dict[int, Feats], *, work_dir: Path,
                weight: float | None = None, group_of: Any = None, inner_folds: int = 3) -> NoiseModel:
-    """LightGBM の交差検証の確率（model.cv）で CRF を学習し、model に付ける。しきい値は、CRF と平均した確率の
+    """HGB の交差検証の確率（model.cv）で CRF を学習し、model に付ける。しきい値は、CRF と平均した確率の
     交差検証の値（CRF も内側の交差検証で、自分を見ていない予測）で決め直す。返すのは複写したモデル（元は変えない）。
     weight=None なら、CRF_WEIGHTS のうち内側の交差検証の R@budget が最良の重みを選ぶ（CRF の学習は 1 回で済む）。"""
     import copy
@@ -2733,7 +2769,7 @@ def _stacked_for(stacked: dict[str, dict[int, Any]], idx: int) -> dict[str, Any]
 def oof_booster(train: Sequence[GoldMail], feats: dict[int, Feats], stacked: dict[str, dict[int, Any]], *,
                 kind: str, seed: int, feature_set: str, rounds: int, group_of: Any,
                 inner_folds: int = 3) -> dict[int, Any]:
-    """学習側の各メールについて、そのメールを見ていない LightGBM の確率（BiGRU の学習の入力。自分を見た確率で
+    """学習側の各メールについて、そのメールを見ていない HGB の確率（BiGRU の学習の入力。自分を見た確率で
     学習すると、実際より自信のある入力に慣れて、評価・本番で補正が効かなくなる）。"""
     from sklearn.model_selection import GroupKFold
 
@@ -2910,8 +2946,8 @@ def cmd_evaluate(args: argparse.Namespace) -> None:
                 + [("文単位", 0.0, True)] + [(f"平滑化{w}+文単位", w, True) for w in args.smooth])
     seq_variants = [("系列(BiGRU)", 0.0, False), ("系列(BiGRU)+文単位", 0.0, True)]
     protects = {"on": [True], "off": [False], "both": [True, False]}[args.protect]
-    stacks = ([("LGB", False, False)] + ([("LGB+埋め込み", True, False)] if embedder is not None else [])
-              + ([("LGB+構成比", False, True)] if args.mail_share else []))
+    stacks = ([("HGB", False, False)] + ([("HGB+埋め込み", True, False)] if embedder is not None else [])
+              + ([("HGB+構成比", False, True)] if args.mail_share else []))
     crf_variants = [("CRF平均", 0.0, False)]
     work_dir = Path(args.out).resolve().parent if args.out else Path.cwd()
     mail_cache: dict[tuple, tuple] = {}
@@ -2928,9 +2964,9 @@ def cmd_evaluate(args: argparse.Namespace) -> None:
                         probas_crf: dict[str, dict[int, Any]] = {"train_oof": {}, "dev": {}}
                         models: dict[str, dict[int, NoiseModel]] = {"train_oof": {}, "dev": {}}
                         models_crf: dict[str, dict[int, NoiseModel]] = {"train_oof": {}, "dev": {}}
-                        do_crf = args.crf and kind == "lightgbm" and args.rounds is None
+                        do_crf = args.crf and kind == "hgb" and args.rounds is None
                         feats_all: dict[str, dict[int, Feats]] = {"train_oof": {}, "dev": {}}
-                        do_seq = args.seq and kind == "lightgbm"
+                        do_seq = args.seq and kind == "hgb"
                         for p_i, (name, tr, tg) in enumerate(parts):
                             st, sid = LineStats.build((m.text, m.sender) for m in tr), f"unseen{p_i}"
                             fc = feat_cache.setdefault((sid, fs), {})
@@ -3146,7 +3182,7 @@ def cmd_train(args: argparse.Namespace) -> None:
     mail_full = None
     if args.mail_share:
         stacked["mail"], _, mail_full = mail_share_features(mails, [], groups, feats, tr_ng, {})
-    model = fit_on(mails, feats, stacked, kind="lightgbm", seed=args.seed, feature_set=args.feature_set,
+    model = fit_on(mails, feats, stacked, kind="hgb", seed=args.seed, feature_set=args.feature_set,
                    ngram=full_ng, rounds=args.rounds, group_of=group_of, tune=args.tune, tune_time=args.tune_time)
     audit, disabled = audit_mail_rules(mails, feats, PROFILES["training"])
     model.info["training_provenance"] = provenance(mails)
@@ -3155,7 +3191,7 @@ def cmd_train(args: argparse.Namespace) -> None:
     model.info["disabled_rules"] = disabled if args.rule_audit else []
     model.emb = emb_head
     model.mail = mail_full
-    _log(f"LightGBM（木 {model.info['rounds']} 本）: {time.time() - t0:.0f} 秒")
+    _log(f"HGB（木 {model.info['rounds']} 本）: {time.time() - t0:.0f} 秒")
     if args.crf and not model.cv:
         _log("CRF: --rounds を指定したため付けない（交差検証の確率が無い）")
     elif args.crf:
@@ -3164,7 +3200,7 @@ def cmd_train(args: argparse.Namespace) -> None:
         _log(f"CRF（重み {model.crf_weight}）: {time.time() - t0:.0f} 秒")
     model.info["policy_mode"] = "label" if args.label_thresholds else "global"
     if args.seq:
-        oof = oof_booster(mails, feats, stacked, kind="lightgbm", seed=args.seed, feature_set=args.feature_set,
+        oof = oof_booster(mails, feats, stacked, kind="hgb", seed=args.seed, feature_set=args.feature_set,
                           rounds=model.info["rounds"], group_of=group_of)
         model.seq = fit_seq(mails, oof, feats, seed=args.seed, group_of=group_of, log=_log)
         _log(f"BiGRU: {time.time() - t0:.0f} 秒")
@@ -4236,7 +4272,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     t.add_argument("--group", choices=("sender", "mail", "corpus"), default="sender")
     t.add_argument("--rule-audit", action="store_true",
                    help="強制規則を正解データで点検し、適合率が目標を下回ると言える規則を、このモデルでは止める")
-    t.add_argument("--tune", type=int, default=0, help="LightGBM の設定の候補数（0 で探索しない。既定の設定も候補に入る）")
+    t.add_argument("--tune", type=int, default=0, help="HGB の設定の候補数（0 で探索しない。既定の設定も候補に入る）")
     t.add_argument("--tune-time", type=float, default=None, help="探索の時間の上限（秒）")
     t.add_argument("--dev-only", action="store_true", help="互換引数。学習対象は常に train")
     t.add_argument("--seed", type=int, default=0)
@@ -4245,7 +4281,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     t.add_argument("--smooth", type=float, default=0.0)
     t.add_argument("--mail-share", action="store_true", help="メールの構成比（メルマガ・自動通知の度合い）を行に重ねる")
     t.add_argument("--crf", action=argparse.BooleanOptionalAction, default=True,
-                   help="行の並びの CRF を学習し、LightGBM の確率と平均する（--no-crf で外す）")
+                   help="行の並びの CRF を学習し、HGB の確率と平均する（--no-crf で外す）")
     t.add_argument("--crf-weight", type=float, default=None, help="省略時は、内側の交差検証で選ぶ")
     t.add_argument("--label-thresholds", action="store_true",
                    help="本文誤削除の予算を予測ラベルの間に配分した、ラベルごとのしきい値を run の既定にする")
@@ -4261,7 +4297,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     e.add_argument("--rule-audit", action="store_true", help="強制規則の点検をかけた判定も比べる")
     e.add_argument("--calib-mails", type=int, nargs="*", default=[],
                    help="互換引数。評価データによる校正は R1 では使用不可")
-    e.add_argument("--tune", type=int, default=0, help="分割ごとに LightGBM の設定を探す（候補数）")
+    e.add_argument("--tune", type=int, default=0, help="分割ごとに HGB の設定を探す（候補数）")
     e.add_argument("--tune-time", type=float, default=None)
     e.add_argument("--folds", type=int, default=5)
     e.add_argument("--seeds", type=int, default=3)
@@ -4269,12 +4305,12 @@ def main(argv: Sequence[str] | None = None) -> None:
                    help="複数を指定すると、しきい値ごとに採点する（学習は 1 回。精度と再現率の釣り合いを、同じ本文誤削除で比べる）")
     e.add_argument("--stats", nargs="+", choices=("batch", "unseen"), default=["unseen"], help="unseen のみ。batch は使用不可")
     e.add_argument("--feature-sets", nargs="+", choices=FEATURE_SETS, default=["v4"])
-    e.add_argument("--embed-model", default="", help="指定すると「LGB」と「LGB+埋め込み」を比べる")
+    e.add_argument("--embed-model", default="", help="指定すると「HGB」と「HGB+埋め込み」を比べる")
     e.add_argument("--emb-cache", default="")
     e.add_argument("--seq", action="store_true", help="行の並びのモデル（BiGRU）も比べる")
     e.add_argument("--no-sudachi", action="store_true")
     e.add_argument("--jobs", type=int, default=default_jobs())
-    e.add_argument("--models", nargs="+", choices=("lightgbm", "hgb", "catboost"), default=["lightgbm"])
+    e.add_argument("--models", nargs="+", choices=("hgb", "catboost"), default=["hgb"])
     e.add_argument("--smooth", nargs="+", type=float, default=[0.5])
     e.add_argument("--rounds", type=int, default=None, help="木の本数を固定する（省略時は分割ごとに選ぶ）")
     e.add_argument("--mail-share", action="store_true", help="メールの構成比を重ねた構成も比べる")

@@ -17,7 +17,7 @@ def test_rank_metrics_and_missing_dataset(tmp_path, monkeypatch):
     assert not list(tmp_path.iterdir())
 
 
-@pytest.mark.parametrize("backend", ["chroma", "qdrant"])
+@pytest.mark.parametrize("backend", ["qdrant"])
 def test_isolated_evaluation_smoke_without_services(tmp_path, monkeypatch, backend):
     data = tmp_path / "data.jsonl"
     rows = [{"Question": "架空の受付時間について教えてください", "Answer": "架空の受付時間は午前九時から午後五時までです。"}, {"Question": "架空の申請期限について教えてください", "Answer": "架空の申請期限は毎月の最終日となります。"}]
@@ -124,3 +124,10 @@ def test_evaluation_rejects_preloaded_application_before_writes(tmp_path, monkey
     with pytest.raises(SystemExit, match="fresh process"):
         evaluator.main()
     assert not work.exists()
+
+
+def test_old_backend_rejected_before_configuration(tmp_path, monkeypatch):
+    monkeypatch.setenv("VECTORSTORE_DIR", "unchanged")
+    with pytest.raises(ValueError, match="unsupported"):
+        evaluator.configure(tmp_path, "chroma")
+    assert os.environ["VECTORSTORE_DIR"] == "unchanged"

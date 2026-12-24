@@ -9,7 +9,7 @@ export const jaBackups = {
   start: "今すぐバックアップを取る",
   running: "バックアップを実行中です…",
   startDialog: "バックアップを取ります",
-  startBody: "取得中は、取込や変更をしないでください（Chroma のファイルは、そのままコピーされます）。",
+  startBody: "取得中は、取込や変更をしないでください（外部 Qdrant のデータは別途バックアップが必要です）。",
   confirm: "実行する",
   cancel: "キャンセル",
   actorLabel: "あなたの名前（必須）",

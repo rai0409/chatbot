@@ -66,13 +66,20 @@ def test_query_rules_change_the_key_of_their_tenant_only(state):
 
 
 def test_collection_backend_and_generation_are_part_of_the_key(state, monkeypatch):
+    monkeypatch.setattr(config, "VECTORSTORE_DIR", str(state / "empty-store"))
+    monkeypatch.setenv("QDRANT_PATH", str(state / "qdrant"))
+    monkeypatch.setenv("ANSWER_CACHE_STATE_MEMO_MS", "0")
     base = _key()
     monkeypatch.setenv("CHROMA_COLLECTION", "another_collection")
     assert _key() != base
     monkeypatch.delenv("CHROMA_COLLECTION")
     monkeypatch.setenv("VECTOR_BACKEND", "qdrant")
-    assert _key() != base
+    assert _key() == base  # Both settings select the same backend name.
+    monkeypatch.setenv("VECTOR_BACKEND", "chroma")
+    with pytest.raises(ValueError, match="VECTOR_BACKEND"):
+        _key()
     monkeypatch.delenv("VECTOR_BACKEND")
+    assert _key() == base
     corpus = str(config.CHUNKS_JSONL_PATH)
 
     def activate(generation_id):

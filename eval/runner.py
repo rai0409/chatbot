@@ -350,7 +350,7 @@ def build_real_vector_eval_collection(
     tenant_id: str = DEFAULT_EVAL_TENANT_ID,
     client=None,
 ) -> Dict[str, Any]:
-    """Rebuild an isolated Chroma collection used only by --real-vector eval."""
+    """Rebuild an isolated Qdrant collection used only by --real-vector eval."""
     collection_name = str(collection_name).strip() or DEFAULT_EVAL_COLLECTION_NAME
     _assert_eval_collection_name(collection_name)
     rows = _load_eval_corpus_rows(chunks_jsonl)

@@ -32,7 +32,8 @@ Every id below must succeed (a step skipped because its prerequisite failed coun
 | `secret_scan` | detect-secrets against `.secrets.baseline` |
 | `production_guard` | production settings guard |
 | `retrieval_gate` | synthetic retrieval regression gate (`--margin 0.02`) |
-| `stage8` | stage 8 suite |
+| `stage8` | Stage 8 product tests |
+| `qdrant_only` | Check dependencies, imports and installed environment |
 | `pyflakes` | pyflakes, no finding allowed |
 | `ruff_broad_except` | BLE001 / S110 on changed lines |
 | `node_unit` | screen script unit tests (`node --test`) |
@@ -62,13 +63,19 @@ Policy:
   (`DOCEXTRACT_RUN_MODEL_TESTS=1`), single-CPU runners, file systems without symlinks, and the
   benchmark-only `pyarrow` extra.
 - Never allowed: a missing package of the product install (`qdrant_client`, `sudachipy` and its
-  dictionary, `pdfplumber`, `pypdfium2`, `PIL`, `chromadb`, `anthropic`, `redis`) or of the CI
+  dictionary, `pdfplumber`, `pypdfium2`, `PIL`, `anthropic`, `redis`) or of the CI
   tools (`pyflakes`, `node`). Fix the install instead.
 - Browser tests are not allowed as skips: the full suite runs with `--ignore=tests/e2e`, and the
   `playwright_e2e` step runs them with `KURADEN_E2E_REQUIRED=1`.
 - Each new entry needs a reason in its third column and a reviewer in the pull request.
 
 Locally the variable is unset and nothing changes; `pytest -rs` (in `pytest.ini`) lists the skips.
+
+## Test environments
+
+Use `bash tools/verify_all.sh --quick` for local regression. The stage8 and product profiles require one and three exact Qdrant IDs respectively. Every setup, call and teardown must pass exactly once.
+The optional `--with-eval` step uses a fresh embedding environment and obtains only
+the hashed CPU torch wheel from the CPU index. It leaves the product environment unchanged.
 
 ## Dependency audit and ignored advisories
 
@@ -79,10 +86,12 @@ python -m pip_audit --require-hashes --disable-pip -r requirements.lock.txt $IGN
 python -m pip_audit --require-hashes --disable-pip -r requirements-embedding.lock.txt $IGNORES
 ```
 
-Both lock files pin every package with hashes (required for `--disable-pip`).
+The two primary lock files pin every package with hashes (required for `--disable-pip`).
 `requirements.lock.txt` also pins the docextract `[light]` extras, and the `stage10_install`
 step installs them with `-c constraints/linux-py312.txt`, so the audited versions are the
 installed ones.
+
+Both mail locks are also audited. Any nonzero result fails the step. CPU torch builds missing from PyPI remain unaudited.
 
 Ignored advisories live in `security/pip-audit-ignore.txt`, one per line, tab-separated:
 advisory id, package, reason, expiry date (`YYYY-MM-DD`), reviewer role.
@@ -115,10 +124,12 @@ reviewed pull request that states why.
   `data/`, `runs/`, `webui/` and other non-test folders out of collection.
 
 Mail 評価の追加依存は Linux x86_64 / Python 3.12 用の `requirements-mail-eval.lock.txt`
-で固定する。CI は基本 lock の導入後に追加22パッケージを --require-hashes --no-deps で導入し、
+で固定する。CI は基本 lock の導入後に追加23パッケージを --require-hashes --no-deps で導入し、
 pip check と追加 lock の pip-audit を実行する。製品 Docker 用 lock は独立して管理する。
 
-系列テストは Python 3.12 の CPU 版 torch を使用する。
+通常の製品環境から独立して、Mail 評価用に python-dateutil と six を明示的に固定する。
+系列テストでは CPU 版 torch の追加依存 filelock と fsspec を含む7パッケージを固定する。
+Python 3.12 の CPU 版 torch を使用する。
 CI と通常のローカル回帰は `tools/verify_all.sh --install-mail-deps` を共有する。
 `requirements-mail-torch.lock.txt` の torch は公式 CPU index、残りは公開 PyPI から
 hash 照合付きで取得し、一時 wheelhouse から導入する。

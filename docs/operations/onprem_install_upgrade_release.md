@@ -7,7 +7,11 @@ no Docker required, no deploy, no secrets. Pairs with `docs/operations.md`.
 
 A release bundle (a tagged git revision) must include:
 
-- [ ] Pinned `requirements.txt` (dependency freeze).
+- [ ] Ship `requirements.txt` together with `requirements-qdrant.txt` and the hashed product lock.
+      The release check resolves local `-r` and `--requirement` text files relative to the including
+      file. Keep includes inside the bundle with no parent traversal. Missing files, cycles, remote
+      includes and more than 64 files yield `invalid_include` and exit code 1. Version ranges
+      still check presence only. Use the hashed lock for exact installed versions.
 - [ ] `webapi/`, `rag_core/`, `eval/`, `scripts/`, `deploy/`, `configs/` sources.
 - [ ] Ops scripts: `deploy_smoke.sh`, `backup.sh`, `restore.sh`,
       `limited_beta_preflight.sh`, `monitoring_runner.sh`, `release_check.py`,
@@ -66,9 +70,23 @@ A release bundle (a tagged git revision) must include:
   --reembedded`, `verify`, `activate`) and keep the previous one for `rollback`.
 - `python scripts/release_check.py --fingerprint` compares the running embedding profile with the served generation's
   manifest and fails on a difference or a missing manifest. Run it after every upgrade, before opening to users.
-- A chromadb upgrade may migrate the on-disk store irreversibly: take a backup (`scripts/backup.sh`) first and test
-  the restore.
+- External Qdrant data requires separate snapshots. scripts/backup.sh covers local files only.
 - Cadence: review the lock files and run the release check monthly, and after every security advisory.
+
+## Qdrant default and cutover
+
+- A blank VECTOR_BACKEND selects Qdrant for fresh deployments. The single-process development
+  default is VECTORSTORE_DIR/qdrant. Use QDRANT_URL for a server and clear QDRANT_PATH, which
+  takes priority. An explicit VECTOR_BACKEND=qdrant with neither setting keeps the original
+  loopback server endpoint. The default scale benchmark is local and cannot size a server.
+- Check the effective configuration, active generation, source directory and volumes before an
+  upgrade. An implicit selection refuses known Chroma files in VECTORSTORE_DIR. This check does
+  not identify detached volumes or historical stores at other paths. Never edit the original
+  volume or let a new target receive live writes during validation.
+- Before accepting writes, check denied access, retrieval, health, and backup recovery on the
+  intended target. Roll back to the matching generation, image, configuration and volume as a
+  unit. After accepting writes reconcile the new records and deletions before reverting.
+  Never send traffic to a blank collection on a configuration error.
 
 ## Pre-release checklist additions (2026-11)
 

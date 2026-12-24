@@ -35,7 +35,7 @@ python -m eval.mail_preprocess baseline --dataset synthetic.json --splits splits
 python -m eval.mail_preprocess score --dataset synthetic.json --splits splits.json --predictions baseline-output/keep_all-predictions.json --out score.json
 ```
 
-既存出力は上書きしない。分割はデータセットと manifest の fingerprint を検証し、dev 全件以外の予測を拒否する。次工程では文字 n-gram＋LR と Ruri＋分類ヘッドを特徴量供給モデル、LightGBM・CatBoost・XGBoost・HGB を統合分類器として比較する。CRF・BiGRU・Transformer は独立した追加効果を比較する。
+既存出力は上書きしない。分割はデータセットと manifest の fingerprint を検証し、dev 全件以外の予測を拒否する。次工程では文字 n-gram＋LR と Ruri＋分類ヘッドを特徴量供給モデル、CatBoost・XGBoost・HGB を統合分類器として比較する。CRF・BiGRU・Transformer は独立した追加効果を比較する。
 
 公開 Python API もデータセットと manifest を検証し、保存 fingerprint と再生成した正規 manifest の両方に一致する場合だけ dev を評価する。未知の基準モデル、非有限数、UTF-8 にできない Unicode を拒否する。付属の合成 fixture は署名の KEEP / EXCLUDE、判断保留、重要本文と装飾行を含む。装飾行に見える重要本文もあり、基準モデルが誤除外し得ることを検証する。
 
@@ -70,7 +70,7 @@ OOF の fold ごとに語彙空間が異なるため疎な特徴量を直接結�
 
 ## Stage T1 表形式分類の独立比較
 
-`python -m eval.mail_preprocess.tabular_compare --dataset DATA --splits MANIFEST --out DIR --seed 42 --model T01` は既存の component 分割を維持して 3 outer OOF folds と Train→Dev を比較する。T01–T03 は LightGBM の既存設定・正則化・正則化＋改善特徴量、T04–T07 は CatBoost の既存設定・正則化・改善特徴量・native shape category、T08 は XGBoost、T09 は HGB、T10 は標準化＋LR、T11/T12 は TabICLv2 の既存／改善特徴量。T11/T12 には `--tabicl-model LOCAL_CHECKPOINT` が必要で、固定配布元 revision の期待 SHA-256 とサイズを照合してからモデルをロードする。自動 download は無効。
+`python -m eval.mail_preprocess.tabular_compare --dataset DATA --splits MANIFEST --out DIR --seed 42 --model T09` は既存の component 分割を維持して 3 outer OOF folds と Train→Dev を比較する。T01–T03 は廃止済みの LightGBM の既存設定・正則化・正則化＋改善特徴量、T04–T07 は CatBoost の既存設定・正則化・改善特徴量・native shape category、T08 は XGBoost、T09 は HGB、T10 は標準化＋LR、T11/T12 は TabICLv2 の既存／改善特徴量。T11/T12 には `--tabicl-model LOCAL_CHECKPOINT` が必要で、固定配布元 revision の期待 SHA-256 とサイズを照合してからモデルをロードする。自動 download は無効。
 
 既存互換58列、改善69列、カテゴリ70列は独立 schema v1 とし、疎語彙は構築しない。頻度は学習範囲のみで計算し、学習行の分子・分母から所属 component を除外する。UNKNOWN／空白は教師あり学習に含めず、評価対象からは除外しない。固定閾値 0.1/0.9 と既存原文範囲指標を利用する。出力ディレクトリは上書き不可。成功時には schema、fold 証跡、OOF/Dev 予測、確率、比較レポートを保存する。失敗レポートの `overall_status` は PASS にならない。モデルごとの実行時間制限は呼出側が管理する。Calibration/Test は分割検証以外に使用しない。合成データの結果は技術検証に限定し、本番採用を意味しない。
 
@@ -83,3 +83,18 @@ calibrate は独立 calibration のみを使用し、学習時の正規化本文
 外部 policy は mail-noise-policy-v2。1.01 は削除無効であり、確率が同点の行は一群として予算を計算する。
 新規 train の既定は v4。ja / v4 の形態素特徴は固定値 -1 とし、辞書を起動しない。
 独立意味評価のラベル・REVIEW・分割 manifest は別契約であり、正式接続は R2 の対象とする。
+
+### HGB 行分類器の移行
+
+train と evaluate の既定は scikit-learn の HistGradientBoostingClassifier (hgb)。
+旧 LightGBM モデル、旧 policy は使用不可。新しい空の出力先で train を行い、独立 calibration で
+再校正する。既存の評価 ID T01–T03 は再利用せず、旧方式は DEPENDENCY_UNAVAILABLE を返す。
+T09 は別の表形式比較であり、行分類モデルの精度を代用しない。解析用比較では --backends hgb を指定する。
+行分類の --models は hgb / catboost のみ。固定 --rounds とグループ交差検証を区別する。
+HGB は行単位の自動検証分割を使わない。body 欠落または単一クラスの学習は不成立とする。
+従来の8ラベル順のまま、学習に出現しなかった列の確率を0として扱う。
+モデル形式 mail-hgb-v1 は hgb.joblib、ngram.joblib、meta.json と既存の任意部品からなる。
+joblib の読込は任意コード実行を伴い得る。信頼済みの学習元と別管理の SHA256SUMS、
+固定した実行環境の一致が必須。配布された不明なモデルや同梱の一覧は受け付けない。
+本番の canonical 取込は引き続きモデル未使用。evidence では自動削除しない。
+独立評価までは HGB を実際の削除判断に使わない。既存モデルを上書きしない。

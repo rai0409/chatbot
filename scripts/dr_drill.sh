@@ -13,7 +13,7 @@ trap 'rm -rf "$WORK"' EXIT
 SRC="$WORK/src"; OUT="$WORK/backups"; TARGET="$WORK/restore"
 mkdir -p "$SRC/vectorstore" "$OUT"
 # synthetic, clearly non-customer content
-echo "synthetic-dr-content-$(date -u +%s)" > "$SRC/vectorstore/chroma.sqlite3"
+echo "synthetic-dr-content-$(date -u +%s)" > "$SRC/vectorstore/synthetic.bin"
 echo "synthetic-segment" > "$SRC/vectorstore/segment.bin"
 
 echo "== DR drill: backup =="

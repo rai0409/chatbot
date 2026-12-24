@@ -6,7 +6,6 @@ import random
 
 import pytest
 
-pytest.importorskip("lightgbm")
 pytest.importorskip("pycrfsuite")
 
 from rag_core import mail_ingest as M  # noqa: E402
@@ -33,7 +32,7 @@ def _mail(idx: int, rng: random.Random, notice: bool) -> M.GoldMail:
 
 
 def test_train_save_load_predict(tmp_path, monkeypatch):
-    monkeypatch.setattr(M, "LGB_MAX_ROUNDS", 100)
+    monkeypatch.setattr(M, "HGB_MAX_ROUNDS", 100)
     rng = random.Random(0)
     mails = [_mail(i, rng, notice=i % 3 == 0) for i in range(36)]
     group_of = lambda m: m.sender  # noqa: E731
@@ -42,7 +41,7 @@ def test_train_save_load_predict(tmp_path, monkeypatch):
     feats = M._feats_for(mails, stats, "ja")
     tr_ng, _, full_ng = M.ngram_features(mails, [], groups)
     tr_mail, _, mail_full = M.mail_share_features(mails, [], groups, feats, tr_ng, {})
-    model = M.fit_on(mails, feats, {"ng": tr_ng, "mail": tr_mail}, kind="lightgbm", seed=0, feature_set="ja",
+    model = M.fit_on(mails, feats, {"ng": tr_ng, "mail": tr_mail}, kind="hgb", seed=0, feature_set="ja",
                      ngram=full_ng, group_of=group_of)
     model.mail = mail_full
     assert "policy" in model.info and "policy_label" in model.info
@@ -64,14 +63,14 @@ def test_train_save_load_predict(tmp_path, monkeypatch):
 
 
 def test_cross_calibrated_scores_each_mail_without_its_own_labels(monkeypatch):
-    monkeypatch.setattr(M, "LGB_MAX_ROUNDS", 60)
+    monkeypatch.setattr(M, "HGB_MAX_ROUNDS", 60)
     rng = random.Random(1)
     mails = [_mail(i, rng, notice=i % 3 == 0) for i in range(30)]
     group_of = lambda m: m.sender  # noqa: E731
     stats = M.LineStats.build((m.text, m.sender) for m in mails)
     feats = M._feats_for(mails, stats, "ja")
     tr_ng, _, full_ng = M.ngram_features(mails, [], [group_of(m) for m in mails])
-    model = M.fit_on(mails, feats, {"ng": tr_ng}, kind="lightgbm", seed=0, feature_set="ja", ngram=full_ng,
+    model = M.fit_on(mails, feats, {"ng": tr_ng}, kind="hgb", seed=0, feature_set="ja", ngram=full_ng,
                      group_of=group_of)
     probas = {m.idx: model.booster_proba(feats[m.idx], {"ng": tr_ng[m.idx]}) for m in mails}
     models = {m.idx: model for m in mails}

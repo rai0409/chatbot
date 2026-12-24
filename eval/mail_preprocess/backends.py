@@ -9,7 +9,10 @@ NAMES = ('lightgbm', 'catboost', 'xgboost', 'hgb')
 def probe(name):
     if name not in NAMES:
         raise ContractError('unknown backend')
-    module = {'lightgbm': 'lightgbm', 'catboost': 'catboost', 'xgboost': 'xgboost', 'hgb': 'sklearn'}[name]
+    if name == 'lightgbm':
+        # Retain historical model names in comparison reports, even on a host with the package.
+        return {'status': 'DEPENDENCY_UNAVAILABLE', 'stage': 'import', 'exception_type': 'RetiredBackend'}
+    module = {'catboost': 'catboost', 'xgboost': 'xgboost', 'hgb': 'sklearn'}[name]
     try:
         return {'status': 'PASS', 'version': importlib.import_module(module).__version__}
     except ModuleNotFoundError as exc:
@@ -32,8 +35,7 @@ def make(name, seed=42):
     if available(name) is None:
         raise ContractError('backend dependency unavailable')
     if name == 'lightgbm':
-        from lightgbm import LGBMClassifier
-        return LGBMClassifier(n_estimators=100, random_state=seed, n_jobs=1, verbosity=-1)
+        raise ContractError('retired backend')
     if name == 'catboost':
         from catboost import CatBoostClassifier
         return CatBoostClassifier(iterations=100, random_seed=seed, thread_count=1, verbose=False, allow_writing_files=False)

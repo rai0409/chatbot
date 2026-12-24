@@ -2,8 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
-from threading import Lock
-from typing import Any, Dict, Optional
+from typing import Dict, Optional
 
 import config
 from rag_core import embedding_provider
@@ -15,50 +14,10 @@ _FINGERPRINT_KEYS = ("embed_provider", "embed_model")
 # only when present, so collections stamped before prefixes existed still load.
 _PREFIX_SCHEME_KEY = "embed_prefix_scheme"
 
-# Reused chromadb.PersistentClient instances keyed by resolved vectorstore path,
-# so each query does not pay client construction cost.
-_CLIENT_CACHE: Dict[str, Any] = {}
-_CLIENT_LOCK = Lock()
-
-
-def __getattr__(name: str):
-    # chromadb is imported on first use, so a Qdrant-only deployment never loads
-    # it; ``store.chromadb`` still resolves (tests patch its PersistentClient).
-    if name == "chromadb":
-        import chromadb
-
-        return chromadb
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-
-def _get_persistent_client(path: str):
-    with _CLIENT_LOCK:
-        client = _CLIENT_CACHE.get(path)
-        if client is None:
-            import chromadb
-
-            client = chromadb.PersistentClient(path=path)
-            _CLIENT_CACHE[path] = client
-        return client
-
-
 def reset_vectorstore_clients() -> None:
-    """Close and forget the cached Chroma clients (shutdown, tests, CLIs).
+    from rag_core import vector_backend
 
-    chromadb >= 1.x releases the shared system (SQLite handles) when the last
-    client of a path is closed; older clients without close() are only dropped.
-    """
-    with _CLIENT_LOCK:
-        clients = list(_CLIENT_CACHE.values())
-        _CLIENT_CACHE.clear()
-        for client in clients:
-            close = getattr(client, "close", None)
-            if close is None:
-                continue
-            try:
-                close()
-            except Exception:  # noqa: BLE001 - shutdown must close the remaining clients
-                logger.warning("closing a Chroma client failed", exc_info=True)
+    vector_backend.close_clients()
 
 
 close_vectorstore_clients = reset_vectorstore_clients
@@ -86,19 +45,8 @@ def get_vectorstore(
     name = config.resolve_chroma_collection_name(collection_name)
     from rag_core import vector_backend
 
-    if vector_backend.backend_name() == "qdrant":
-        # VECTOR_BACKEND=qdrant: same interface, Qdrant underneath.
-        collection = vector_backend.get_collection(name, create_if_missing=create_if_missing)
-        if verify_embedding_fingerprint:
-            verify_collection_fingerprint(collection)
-        return collection
-    client = _get_persistent_client(config.VECTORSTORE_DIR)
-    if create_if_missing:
-        collection = client.get_or_create_collection(
-            name=name, metadata={"hnsw:space": "cosine"}
-        )
-    else:
-        collection = client.get_collection(name=name)
+    vector_backend.backend_name()
+    collection = vector_backend.get_collection(name, create_if_missing=create_if_missing)
     if verify_embedding_fingerprint:
         verify_collection_fingerprint(collection)
     return collection
@@ -240,10 +188,7 @@ def check_and_stamp_embedding_dim(collection, dim: int) -> None:
 def stamp_collection_fingerprint(collection, provider_name: Optional[str] = None) -> Dict[str, str]:
     fingerprint = embedding_provider.active_fingerprint(provider_name)
     metadata = dict(getattr(collection, "metadata", None) or {})
-    # chromadb rejects any "hnsw:*" key in modify() (the distance function is
-    # immutable after creation), so echoing the creation metadata back made
-    # every stamp attempt fail — strip those keys and only write the
-    # fingerprint metadata.
+    # Keep immutable index settings out of fingerprint updates.
     metadata = {k: v for k, v in metadata.items() if not str(k).startswith("hnsw:")}
     metadata.update(fingerprint)
     collection.modify(metadata=metadata)

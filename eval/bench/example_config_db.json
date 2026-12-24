@@ -18,8 +18,6 @@
   ],
   "dense_backend": [
     {"type": "exact"},
-    {"type": "chroma", "m": 16, "ef_construction": 200, "ef_search": 64},
-    {"type": "chroma", "m": 32, "ef_construction": 200, "ef_search": 128},
     {"type": "qdrant", "url": "http://localhost:6333", "m": 16, "ef_construction": 200, "ef_search": 64},
     {"type": "qdrant", "url": "http://localhost:6333", "m": 32, "ef_construction": 200, "ef_search": 128}
   ],

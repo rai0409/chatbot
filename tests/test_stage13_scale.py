@@ -46,13 +46,14 @@ def _run(args, tmp_path, extra_env=None):
 
 
 def test_all_with_dummy_embedding_writes_reports(tmp_path):
-    pytest.importorskip("chromadb")
+    # Exercise the installed product dependencies, including the default backend.
     work = tmp_path / "scale"
     proc = _run(["all", "--work", str(work), "--docs", "12", "--queries", "6", "--requests", "6",
                  "--embedding", "dummy", "--dummy-dim", "64", "--concurrency", "1,2"], tmp_path)
     assert proc.returncode == 0, proc.stderr[-3000:]
     ingest = json.loads((work / "reports" / "ingest.json").read_text(encoding="utf-8"))
     search = json.loads((work / "reports" / "search.json").read_text(encoding="utf-8"))
+    assert ingest["backend"] == search["backend"] == "qdrant-local"
     assert ingest["rows"] == ingest["ingested"] == 48
     assert ingest["memory_mb"]["peak_process"] > 0
     assert [level["concurrency"] for level in search["levels"]] == [1, 2]

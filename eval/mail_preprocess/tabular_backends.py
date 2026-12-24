@@ -53,10 +53,7 @@ def make(model_id, seed, checkpoint=None):
             estimator = backends.make(name, seed)
             return estimator, probe['version'], {'profile': 'legacy', 'parameters': _safe_parameters(estimator.get_params())}
         if name == 'lightgbm':
-            from lightgbm import LGBMClassifier
-            params = dict(n_estimators=300, learning_rate=.03, num_leaves=15, max_depth=4,
-                          min_child_samples=10, reg_alpha=.1, reg_lambda=1., n_jobs=1, verbosity=-1, random_state=seed)
-            return LGBMClassifier(**params), probe['version'], params
+            raise BackendFailure('DEPENDENCY_UNAVAILABLE', 'import')
         from catboost import CatBoostClassifier
         params = dict(iterations=300, learning_rate=.03, depth=4, l2_leaf_reg=5., thread_count=1,
                       verbose=False, allow_writing_files=False, random_seed=seed)

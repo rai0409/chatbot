@@ -11,6 +11,7 @@
 #           repository (HF_HOME is set by this script when --with-eval is used).
 #           This script never deletes anything: an old test database folder is moved aside, not removed.
 set -u
+for arg in "$@"; do if [[ $arg == --legacy-chroma ]]; then echo "unsupported option: $arg" >&2; exit 2; fi; done
 cd "$(dirname "$0")/.."
 # Shared CI/local dependency step. Each source gets a separate, hash-pinned request.
 if [[ ${1:-} == --install-mail-deps ]]; then
@@ -29,6 +30,32 @@ if [[ ${1:-} == --install-mail-deps ]]; then
   "$py" -m pip install --no-index --find-links "$wheelhouse" --only-binary=:all: --no-deps --require-hashes \
     -r requirements-mail-eval.lock.txt -r requirements-mail-torch.lock.txt
   "$py" -m pip check
+  exit 0
+fi
+# Isolated test-only or optional evaluation environments. Never install these into the API.
+if [[ ${1:-} == --embedding-eval ]]; then
+  set -euo pipefail
+  py=${2:-python}
+  unset PIP_EXTRA_INDEX_URL PIP_FIND_LINKS PIP_NO_INDEX PYTHONPATH PYTHONHOME PYTEST_ADDOPTS
+  export PIP_CONFIG_FILE=/dev/null PYTHONNOUSERSITE=1
+  work=$(mktemp -d)
+  trap 'rm -rf -- "$work"' EXIT
+  "$py" -m venv "$work/venv"
+  exe="$work/venv/bin/python"
+  pip=("$exe" -m pip --isolated --disable-pip-version-check)
+  lock=requirements-embedding.lock.txt
+  # Preserve all continuation lines of the CPU pin, including every approved hash.
+  awk -v cpu="$work/cpu.txt" -v rest="$work/rest.txt" '
+    /^[^[:space:]#]/ {out = ($0 ~ /^torch==/ ? cpu : rest)}
+    out {print > out}
+  ' "$lock"
+  [[ $(grep -c '^torch==' "$work/cpu.txt") == 1 ]]
+  fetch=("${pip[@]}" download --no-deps --only-binary=:all: --require-hashes --dest "$work/wheels")
+  "${fetch[@]}" --index-url https://download.pytorch.org/whl/cpu -r "$work/cpu.txt"
+  "${fetch[@]}" --index-url https://pypi.org/simple -r "$work/rest.txt"
+  "${pip[@]}" install --no-index --find-links "$work/wheels" --only-binary=:all: --require-hashes -r "$lock"
+  "${pip[@]}" check
+  "$exe" tools/eval_real_vector_jagov.py
   exit 0
 fi
 ROOT="$(pwd)"
@@ -53,7 +80,8 @@ run dependency-check "$PY" -m pip check
 export REQUIRE_OPTIONAL_DEPS=1   # a missing optional package is a failure here, never a silent skip
 
 # 2. tests that need nothing else
-run unit-and-integration "$PY" -m pytest -q --ignore=tests/e2e --ignore=tests/test_llm_quota_store_pg.py -p no:cacheprovider
+run qdrant-only "$PY" -m pytest -q tests/test_qdrant_only.py
+run unit-and-integration "$PY" -m tools.verify_profiles product -q --ignore=tests/e2e --ignore=tests/test_llm_quota_store_pg.py -p no:cacheprovider
 run docextract-tests "$PY" -m pytest -q libs/docextract/tests -p no:cacheprovider
 run retrieval-regression-gate "$PY" scripts/eval_regression_gate.py --margin 0.02
 run static-pyflakes "$PY" -m pyflakes rag_core webapi scripts eval tools tests libs config.py rag_grounded.py
@@ -98,8 +126,7 @@ if [ "$EVAL" = 1 ]; then
   export HF_HOME="$ROOT/data/external/hf_cache"; mkdir -p "$ROOT/data/external/jagovfaqs" "$ROOT/data/external/eval_out"
   [ -f data/external/jagovfaqs/data.jsonl ] || curl -sL -o data/external/jagovfaqs/data.jsonl \
       https://huggingface.co/datasets/matsuxr/JaGovFaqs-22k/resolve/main/data.jsonl   # CC-BY-4.0
-  run install-torch bash -c "$PY -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu && $PY -m pip install -q 'sentence-transformers==5.7.0' -c constraints/linux-py312.txt"
-  run eval-real-vector "$PY" tools/eval_real_vector_jagov.py
+  run eval-real-vector bash tools/verify_all.sh --embedding-eval "$PY"
 else
   note eval-real-vector SKIP "add --with-eval"
 fi

@@ -79,7 +79,7 @@ def _make_source(tmp_path: Path) -> Path:
     (src / "vectorstore").mkdir(parents=True)
     (src / "data" / "approved_qa").mkdir(parents=True)
     (src / "runs" / "audit").mkdir(parents=True)
-    (src / "vectorstore" / "chroma.bin").write_bytes(b"\x00\x01synthetic")
+    (src / "vectorstore" / "synthetic.bin").write_bytes(b"\x00\x01synthetic")
     (src / "data" / "approved_qa" / "default.jsonl").write_text(
         '{"qa_id":"qa1","question":"q","approved_answer":"a","status":"approved"}\n',
         encoding="utf-8",
@@ -101,7 +101,7 @@ def test_backup_restore_round_trip_with_hash_verification(tmp_path):
     restore = _run(["bash", "scripts/restore.sh", str(archives[0]), "--target", str(target)])
     assert restore.returncode == 0, restore.stderr
     assert "restore verified: 3 files OK" in restore.stdout
-    assert (target / "vectorstore" / "chroma.bin").read_bytes() == b"\x00\x01synthetic"
+    assert (target / "vectorstore" / "synthetic.bin").read_bytes() == b"\x00\x01synthetic"
     assert (target / "data" / "approved_qa" / "default.jsonl").exists()
     assert (target / "runs" / "audit" / "chat_events.jsonl").exists()
 
@@ -145,7 +145,7 @@ def test_restore_fails_on_corrupted_archive_content(tmp_path):
     work = tmp_path / "tamper"
     work.mkdir()
     _run(["tar", "-xzf", str(archive), "-C", str(work)])
-    (work / "vectorstore" / "chroma.bin").write_bytes(b"tampered")
+    (work / "vectorstore" / "synthetic.bin").write_bytes(b"tampered")
     tampered = tmp_path / "tampered.tar.gz"
     _run(
         ["tar", "-czf", str(tampered), "-C", str(work), "backup_manifest.sha256", "vectorstore", "data", "runs"]
@@ -178,3 +178,25 @@ def test_g12_backup_includes_rag_profiles_and_compose_backup_mount(tmp_path):
     with tarfile.open(archives[0], "r:gz") as archive:
         assert "config/rag_profiles/default/profile.json" in archive.getnames()
     assert "./backups:/app/backups" in Path("docker-compose.yml").read_text(encoding="utf-8")
+
+
+def test_legacy_markers_rejected_before_snapshot_or_extraction(tmp_path):
+    import tarfile
+
+    for marker in ("chroma.sqlite3", "chroma-collections.parquet", "chroma-embeddings.parquet"):
+        root = tmp_path / marker
+        src = _make_source(root)
+        path = src / "vectorstore" / "nested" / marker
+        path.parent.mkdir()
+        path.write_bytes(b"synthetic")
+        out = root / "backups"
+        backup = _run(["bash", "scripts/backup.sh", "--source-dir", str(src), "--output-dir", str(out)])
+        assert backup.returncode != 0 and "unsupported legacy" in backup.stderr
+        assert not list(out.glob("*.tar.gz"))
+        archive = root / "test.tar.gz"
+        with tarfile.open(archive, "w:gz") as stream:
+            stream.add(src / "vectorstore", arcname="vectorstore")
+        target = root / "target"
+        restore = _run(["bash", "scripts/restore.sh", str(archive), "--target", str(target)])
+        assert restore.returncode != 0 and "unsupported legacy" in restore.stderr
+        assert not target.exists()

@@ -245,7 +245,7 @@ FIXES: Tuple[Fix, ...] = (
             "        problems.append(\"VECTOR_BACKEND=qdrant when WEB_CONCURRENCY > 1 (Chroma is single-process)\")\n",
             "        problems.append(\"VECTOR_BACKEND=qdrant when WEB_CONCURRENCY > 1 (Chroma is single-process)\")\n"
             "    # Fix G5: QDRANT_PATH is the embedded development mode (no HNSW index, one process).\n"
-            "    if (_env(\"VECTOR_BACKEND\") or \"chroma\").lower() == \"qdrant\" and _env(\"QDRANT_PATH\"):\n"
+            "    if _env(\"QDRANT_PATH\"):\n"
             "        problems.append(\"QDRANT_PATH must be empty (embedded Qdrant is for development; set QDRANT_URL to a server)\")\n",
             "QDRANT_PATH must be empty",
         ),

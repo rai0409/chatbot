@@ -217,11 +217,11 @@ class _ChromaLikeCollection:
                 "distances": [[r[2] for r in rows]]}
 
 
-def test_chroma_widens_until_top_k_non_mail_candidates(monkeypatch):
+def test_implicit_qdrant_widens_until_top_k_non_mail_candidates(monkeypatch):
     rows = [(f"mail {i}", {"id": f"m{i}", "type": "email"}, 0.1 + i * 0.001) for i in range(30)]
     rows += [(f"doc {i}", {"id": f"d{i}", "type": "pdf"}, 0.5 + i * 0.001) for i in range(10)]
     collection = _ChromaLikeCollection(rows)
-    monkeypatch.setenv("VECTOR_BACKEND", "chroma")
+    monkeypatch.delenv("VECTOR_BACKEND", raising=False)
     monkeypatch.setattr(retrieval.store, "get_vectorstore", lambda **kwargs: collection)
     monkeypatch.setattr(config, "CHILD_RETRIEVAL_OVERSAMPLE", 2)
     hits = retrieval.vector_retrieve("q", None, top_k=5, query_embedding=[0.1])
@@ -558,7 +558,7 @@ def test_vector_lane_orders_by_distance_not_by_chunk_role(monkeypatch):
     rows = [("child far", {"id": "child", "chunk_role": "child"}, 0.40),
             ("parent near", {"id": "parent", "chunk_role": "parent"}, 0.10)]
     collection = _ChromaLikeCollection(rows)
-    monkeypatch.setenv("VECTOR_BACKEND", "chroma")
+    monkeypatch.delenv("VECTOR_BACKEND", raising=False)
     monkeypatch.setattr(retrieval.store, "get_vectorstore", lambda **kwargs: collection)
     hits = retrieval.vector_retrieve("q", None, top_k=2, query_embedding=[0.1])
     assert [h.metadata["id"] for h in hits] == ["parent", "child"]

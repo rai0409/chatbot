@@ -160,7 +160,7 @@ staging-backend connectivity and authorization are verified on the target host.
 - stagingに登録済みのメールがある場合でも、`/chat` や `/search` で取得しません。
 - オペレーターによるstagingの登録・読戻しは別の管理経路を用いて検証します。
 - 非メール資料の検索互換性を維持します。Qdrantは `type != email` で事前除外し、
-  両バックエンドで結果を再検査します。Chromaの候補上限によるRecall低下は未解決です。
+  Qdrant の検索結果を ID とメタデータで再検査し、候補不足時には件数を上限付きで拡張します。
 - 過去のメールを含み得る回答キャッシュは新しい名前空間へ切り替えます。
   既存ノードを同時切替できない期間や外部ログ・既存承認QAの消去までは保証しません。
 - 個人単位ACLを公開するには、IdP主体の永続識別子、承認済みポリシー正本、

@@ -3,7 +3,7 @@
 # serve again) — whichever exist under --source-dir — into a timestamped
 # tar.gz with a sha256 manifest inside the archive. Read-only on the source.
 #
-#   vectorstore/                     Chroma (VECTOR_BACKEND=chroma)
+#   vectorstore/                     local files only (external Qdrant requires separate snapshots)
 #   index/                           keyword corpora, incl. index/collections/ (not .keyword_cache/)
 #   data/approved_qa/                approved answers
 #   runs/audit/                      audit logs
@@ -21,8 +21,8 @@
 #   --extra PATH (repeatable)        e.g. the APPROVED_QA_PATH file or the upload directory
 #
 # SQLite files are copied with SQLite's online backup (a consistent snapshot
-# while the API runs). Chroma's other files are copied as they are: run the
-# backup while no ingestion job writes. Qdrant, Postgres and Redis keep their
+# while the API runs). Other local files are copied as they are: run the
+# backup while no ingestion job writes. External Qdrant, Postgres and Redis keep their
 # data outside these folders: snapshot / pg_dump them as in
 # docs/operations/backup_scope.md.
 #
@@ -33,7 +33,7 @@
 # 2026-11 ops hardening:
 #   - one backup at a time (<output>/.backup.lock) and the maintenance lock held exclusively while copying
 #     (MAINTENANCE_LOCK_FILE, default <source>/runs/locks/maintenance.lock): ingestion jobs, promotion and
-#     deletion hold it shared, so no writer changes Chroma's files mid-copy (waits BACKUP_LOCK_WAIT_SECONDS,
+#     deletion hold it shared, so no writer changes local storage files mid-copy (waits BACKUP_LOCK_WAIT_SECONDS,
 #     default 600, then fails)
 #   - the archive is verified after it is written (every member re-hashed against the manifest, streamed)
 #   - the work directory is inside the output directory (never /tmp)
@@ -174,6 +174,11 @@ mkdir -p "$SNAP"
 : > "$STAGING/sqlite.list"
 (
   cd "$SOURCE_DIR"
+  marker="$(find "${TARGETS[@]}" \( -name chroma.sqlite3 -o -name chroma-collections.parquet -o -name chroma-embeddings.parquet \) -print -quit)"
+  if [[ -n "$marker" ]]; then
+    echo "ERROR: unsupported legacy vector store" >&2
+    exit 1
+  fi
   find "${TARGETS[@]}" -type f -not -path '*/.keyword_cache/*' -not -name '*-wal' -not -name '*-shm' \
     -not -name '*.sqlite3' -not -name '*.sqlite' -print0 | sort -z > "$STAGING/plain.list"
   find "${TARGETS[@]}" -type f \( -name '*.sqlite3' -o -name '*.sqlite' \) -print0 | sort -z > "$STAGING/sqlite.list"
