@@ -322,7 +322,7 @@ def verify_baseline_runtime() -> dict[str, Any]:
 
     expected_versions = {
         "sentence-transformers": "5.7.0",
-        "torch": "2.14.1+cpu",
+        "torch": "2.15.0+cpu",
     }
     actual_versions = {
         name: importlib.metadata.version(name)
@@ -334,7 +334,7 @@ def verify_baseline_runtime() -> dict[str, Any]:
         import torch
     except Exception as exc:
         raise RuntimeError("baseline runtime torch validation failed") from exc
-    if torch.__version__ != "2.14.1+cpu" or torch.version.cuda is not None or torch.cuda.is_available():
+    if torch.__version__ != "2.15.0+cpu" or torch.version.cuda is not None or torch.cuda.is_available():
         raise RuntimeError("baseline runtime is not CPU-only")
     return {
         "provider": provider.name,

@@ -56,7 +56,7 @@ async def _confirmed(ticket):
 async def _finish(ticket):
     try:
         return await run_in_threadpool(Ledger().finish, ticket) is True
-    except Exception:
+    except Exception:  # noqa: BLE001  Stop delivery if completion is uncertain.
         # Unknown completion: stop this stream. Recovery requires fencing the owner.
         return False
 
@@ -74,14 +74,15 @@ async def _reserve(tenant, stream, byte_count):
             if attempt == _CAPACITY_RETRIES:
                 return None
             await sleep(0.02)
-        except Exception:
+        except Exception:  # noqa: BLE001  Never retry a reservation with an unknown outcome.
             # Includes a lost commit response. Never adopt or retry an uncertain ticket.
             return None
     try:
-        if await _confirmed(ticket) is True:
-            return ticket
-    except Exception:
-        pass
+        confirmed = await _confirmed(ticket) is True
+    except Exception:  # noqa: BLE001  Release unconfirmed tickets without sending.
+        confirmed = False
+    if confirmed:
+        return ticket
     # No send callable has been invoked or scheduled for this ticket.
     await _finish(ticket)
     return None

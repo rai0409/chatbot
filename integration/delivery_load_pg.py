@@ -209,7 +209,7 @@ def _worker(channel, sync, index, folder, corpus, vectors, principal, language, 
                         assert all(dates[k] in payload["answer_text"] for k in "AB")
                         assert len(payload["citations"]) == 2 and h.hit(payload)
                     result["ok"] = True
-                except Exception as error:
+                except Exception as error:  # noqa: BLE001  Report only the failure type and wake the waiting worker.
                     result["failure"] = type(error).__name__
                     sync.trigger.set()
                 channel.send(result)

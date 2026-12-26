@@ -49,6 +49,6 @@ def test_cpu_dependency_closure():
     assert visited - base.keys() - additions.keys() == cpu.keys()
     for name in cpu:
         assert cpu[name] == embedding[name]
-    assert torch.__version__ == "2.14.1+cpu"
+    assert torch.__version__ == "2.15.0+cpu"
     assert torch.version.cuda is None
     assert torch.tensor([2.0], device="cpu").square().item() == 4.0

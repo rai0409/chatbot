@@ -3,13 +3,14 @@
 # Python: CPython 3.12
 # Source HEAD: 10ded80d9d3ff12808afb2c18045442bda5b1139 (GitHub main) + v3 P0 to stage 13
 # Rebuilt in a clean venv on 2026-10-21 (stage 13) on top of linux-py312.txt:
-# + requirements-embedding.txt (sentence-transformers 5.7.0) + torch 2.14.1+cpu.
+# + requirements-embedding.txt (sentence-transformers 5.7.0) + CPU torch.
+# CPU pin updated to torch 2.15.0+cpu for GHSA-v32g-mr63-3j83 (2026-12-26).
 # Not yet re-verified with the embedding model (the quality baseline reports must be
 # regenerated; see the stage 13 README).
 # Version locked: true
 # Hash locked: false
 # Model assets included: false
-# torch==2.14.1+cpu requires the official PyTorch CPU wheel index.
+# torch==2.15.0+cpu requires the official PyTorch CPU wheel index.
 aiohappyeyeballs==2.7.1
 aiohttp==3.14.5
 aiohttp-retry==2.9.1
@@ -132,7 +133,7 @@ tenacity==9.2.1
 threadpoolctl==3.7.0
 tokenizers==0.23.3
 tomlkit==0.15.3
-torch==2.14.1+cpu
+torch==2.15.0+cpu
 tqdm==4.70.1
 transformers==5.27.1
 truststore==0.10.5

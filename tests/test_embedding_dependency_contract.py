@@ -67,7 +67,7 @@ def test_required_embedding_packages_are_pinned() -> None:
     pins = _parse_pins(CONSTRAINTS)
 
     assert pins["sentence-transformers"] == "5.7.0"
-    assert pins["torch"] == "2.14.1+cpu"
+    assert pins["torch"] == "2.15.0+cpu"
 
     required = {
         "transformers",

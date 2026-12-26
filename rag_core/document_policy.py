@@ -37,9 +37,8 @@ def _read(ledger: Ledger, tenant: str, subject: str) -> Snapshot | None:
         if all(type(key) is tuple and len(key) == 2 and _collection(key[0]) and _identifier(key[1])
                for key in grants):
             return view
-    except Exception:
-        # Never include ledger details in diagnostics.
-        pass
+    except Exception:  # noqa: BLE001  Deny access without exposing ledger errors.
+        return None
     return None
 
 
@@ -160,7 +159,7 @@ def allows_indexed(row: dict, collection: str | None, *, vector_text: str | None
         return False
     try:
         latest = state.ledger.index_generation(state.tenant, row["document_uid"], collection or "")
-    except Exception:
+    except Exception:  # noqa: BLE001  Expire the shared binding on any generation lookup failure.
         state.expired.set()
         return False
     return latest == generation
