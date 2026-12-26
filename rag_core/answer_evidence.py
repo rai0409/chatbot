@@ -17,6 +17,7 @@ import hashlib
 import copy
 import json
 import os
+import re
 import uuid
 from collections import OrderedDict
 from pathlib import Path
@@ -25,6 +26,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 import config
 from rag_core import audit_log
+from rag_core.chat_storage_policy import TENANT_PATTERN, minimal_storage
 
 KIND = "evidence"
 _DEFAULT_CACHE_SIZE = 4096
@@ -139,7 +141,7 @@ def build_evidence(
                         pipeline_request_id=None, served_from_cache=True,
                         origin_request_id=snapshot["request_id"],
                         origin_generation_id=snapshot["active_generation_id"], streamed=bool(streamed))
-        return snapshot
+        return minimal_evidence(snapshot) if minimal_storage() else snapshot
     selected = trace.get("selected_context_chunk_ids")
     if selected is None:
         selected = origin.get("selected_context_chunk_ids")
@@ -173,7 +175,7 @@ def build_evidence(
         meta = matches[0] if len(matches) == 1 else {}
         for key in ("source_row_sha256", "doc_checksum", "index_generation"):
             entry[key] = meta.get(key)
-    return record
+    return minimal_evidence(record) if minimal_storage() else record
 
 
 _SNAPSHOT_FIELDS = ("request_id", "tenant_id", "answer_sha256", "answer_mode", "approved_qa_id",
@@ -181,6 +183,87 @@ _SNAPSHOT_FIELDS = ("request_id", "tenant_id", "answer_sha256", "answer_mode", "
                     "active_generation_id", "rag_profile_id", "rag_profile_version", "access_scope")
 _CITED_FIELDS = {"number", "chunk_id", "member_chunk_ids", "source_doc", "source_pages", "chunk_sha256",
                  "source_row_sha256", "doc_checksum", "index_generation"}
+
+
+def evidence_chunk_id(record: Mapping[str, Any], chunk_id: Optional[str]) -> Optional[str]:
+    """Compare a raw identifier to an old row or a pseudonymous minimal row."""
+    return sha256_text(chunk_id) if record.get("id_encoding") == "sha256" else chunk_id
+
+
+def _checked_text(value, pattern):
+    if type(value) is not str or not re.fullmatch(pattern, value):
+        raise ValueError("invalid evidence identity")
+    return value
+
+
+def minimal_evidence(record: Mapping[str, Any]) -> Dict[str, Any]:
+    """Build a fresh row before bounding, chaining or caching. Reprojection is idempotent.
+
+    Chunk identifiers and collection names may themselves contain source text or paths.
+    Their digests preserve equality for stale checks; they are not anonymous.
+    """
+    encoded = record.get("id_encoding") == "sha256"
+
+    def identifier(value):
+        if value is None:
+            return None
+        if encoded:
+            return _checked_text(value, r"[a-f0-9]{64}")
+        if type(value) is not str:
+            raise ValueError("invalid evidence reference")
+        return sha256_text(value)
+
+    def generation(value):
+        # Ingestion and manifest IDs are UUID hex. Protect legacy custom labels.
+        if type(value) is str and re.fullmatch(r"[a-f0-9]{32}", value):
+            return value
+        return identifier(value)
+
+    def digest(value):
+        return _checked_text(value, r"[a-f0-9]{64}") if value is not None else None
+
+    def ids(values):
+        if not isinstance(values, list) or not all(type(x) is str for x in values):
+            raise ValueError("invalid evidence members")
+        return [identifier(x) for x in values[:_MAX_IDS]]
+
+    scope = record.get("access_scope")
+    if scope is not None:
+        _checked_text(scope, r"(?:acl:[a-f0-9]{32})?")
+    cited = []
+    if not isinstance(record.get("cited"), list):
+        raise ValueError("invalid evidence citations")
+    for entry in record["cited"][:_MAX_CITED]:
+        if not isinstance(entry, Mapping):
+            raise ValueError("invalid evidence citation")
+        number, pages = entry.get("number"), entry.get("source_pages")
+        if number is not None and type(number) is not int:
+            raise ValueError("invalid evidence citation number")
+        if not isinstance(pages, list) or not all(type(x) is int for x in pages):
+            raise ValueError("invalid evidence pages")
+        checksum = entry.get("doc_checksum")
+        cited.append({
+            "number": number, "chunk_id": identifier(entry.get("chunk_id")),
+            "member_chunk_ids": ids(entry.get("member_chunk_ids")),
+            "source_doc": None, "source_pages": pages[:_MAX_IDS],
+            "chunk_sha256": digest(entry.get("chunk_sha256")),
+            "source_row_sha256": digest(entry.get("source_row_sha256")),
+            "doc_checksum": checksum if type(checksum) is str and re.fullmatch(r"[a-f0-9]{64}", checksum) else None,
+            "index_generation": generation(entry.get("index_generation")),
+        })
+
+    result = dict.fromkeys(_SNAPSHOT_FIELDS)
+    result.update(
+        request_id=_checked_text(record.get("request_id"), r"[a-f0-9]{12}(?:[a-f0-9]{20})?"),
+        tenant_id=_checked_text(record.get("tenant_id"), TENANT_PATTERN),
+        access_scope=scope, answer_sha256=_checked_text(record.get("answer_sha256"), r"[a-f0-9]{64}"),
+        id_encoding="sha256", collection=identifier(record.get("collection")), cited=cited,
+        active_generation_id=generation(record.get("active_generation_id")),
+        selected_context_chunk_ids=ids(record.get("selected_context_chunk_ids")),
+        client_trace_id=None, pipeline_request_id=None, origin_request_id=None, origin_generation_id=None,
+        served_from_cache=record.get("served_from_cache") is True, streamed=record.get("streamed") is True,
+    )
+    return result
 
 
 def origin_for_cache(record: Mapping[str, Any]) -> Dict[str, Any]:
@@ -252,12 +335,18 @@ def record_evidence(record: Dict[str, Any]) -> bool:
     if not enabled():
         return False
     # Keep the in-memory and cached copy identical to the bounded audit row.
-    bounded = audit_log._bounded(record)
+    minimal = minimal_storage()
+    try:
+        bounded = audit_log._bounded(minimal_evidence(record) if minimal else record)
+    except (TypeError, ValueError):
+        audit_log._record_failure()
+        return False
     if not audit_log.append_evidence_audit_event(bounded):
         return False
-    record.clear()
-    record.update(bounded)
-    _remember(record)
+    if not minimal:
+        record.clear()
+        record.update(bounded)
+    _remember(bounded)
     return True
 
 
@@ -303,7 +392,7 @@ def lookup_evidence_diagnostic(request_id: Optional[str], tenant_id: str) -> Opt
                 break
     if cached is None or str(cached.get("tenant_id") or "") != str(tenant_id or ""):
         return None
-    return dict(cached)
+    return copy.deepcopy(cached)
 
 
 def lookup_evidence(request_id: Optional[str], tenant_id: str, *, access_scope: Optional[str] = None) -> Optional[Dict[str, Any]]:
@@ -326,6 +415,7 @@ def cited_entry(record: Mapping[str, Any], *, number: Optional[int] = None,
                 return dict(entry)
         return None
     if chunk_id:
+        chunk_id = evidence_chunk_id(record, chunk_id)
         for entry in cited:
             if entry.get("chunk_id") == chunk_id:
                 return dict(entry)

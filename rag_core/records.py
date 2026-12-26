@@ -30,6 +30,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 import config
 from rag_core import audit_log, runtime_settings
+from rag_core.chat_storage_policy import minimal_storage
 
 LEVELS = ("off", "anonymous", "standard", "detailed")
 VERDICTS = ("correct", "partial", "incorrect")
@@ -57,7 +58,10 @@ def _rank(level: str) -> int:
 
 def level_cap() -> str:
     cap = str(getattr(config, "RECORD_LEVEL_MAX", "standard") or "standard").strip().lower()
-    return cap if cap in LEVELS else "standard"
+    cap = cap if cap in LEVELS else "standard"
+    if minimal_storage() and _rank(cap) > _rank("anonymous"):
+        return "anonymous"
+    return cap
 
 
 def default_level() -> str:
@@ -82,6 +86,8 @@ def set_level(level: Optional[str], *, by: str, reason: str, tenant_id: Optional
         if level not in LEVELS:
             raise RecordError(f"the level is one of: {', '.join(LEVELS)}")
         if _rank(level) > _rank(level_cap()):
+            if minimal_storage() and _rank(level) > _rank("anonymous"):
+                raise RecordError("CHAT_STORAGE_MODE limits records to anonymous or off")
             raise RecordError(f"the level '{level}' is above RECORD_LEVEL_MAX ({level_cap()}); only the environment can raise it")
     return runtime_settings.set_value(LEVEL_KEY, level, by=by, reason=reason, tenant_id=tenant_id)
 
@@ -170,6 +176,35 @@ def _citations(items: Any) -> List[Dict[str, Any]]:
     return out
 
 
+# Classifications are populated from the answer payload. Unknown values must
+# not turn into a channel for free text in otherwise minimal records.
+_RECORD_LABELS = {
+    "source": {"chat", "stream", "cache"},
+    "answer_mode": {"grounded", "grounded_extractive", "fallback", "approved_exact_match",
+                    "approved_alias_match", "approved_colloquial_match", "approved_similar_candidate_only"},
+    "generation_mode": {"llm", "extractive"},
+    "intent": {"faq", "reset", "change", "procedure", "other"},
+    "question_type": {"exact_lookup", "identifier", "procedure", "faq", "ambiguous", "broad", "other"},
+    "guard_reason": {"low_term_coverage", "no_results", "hard_distance", "soft_distance", "weak_keyword_evidence",
+                     "salient_mismatch", "year_mismatch", "too_general", "insufficient_evidence", "llm_unavailable",
+                     "missing_procedure_evidence"},
+}
+
+
+def _limit_record(record: Dict[str, Any]) -> None:
+    record.pop("trace_id")
+    # qa and answer_evidence generate 12 and 32 hexadecimal digits respectively.
+    rid = record["request_id"]
+    if type(rid) is not str or not re.fullmatch(r"[0-9a-f]{12}(?:[0-9a-f]{20})?", rid):
+        record["request_id"] = None
+    if type(record["latency_ms"]) not in (int, float):
+        record["latency_ms"] = None
+    for key, allowed in _RECORD_LABELS.items():
+        value = record[key]
+        if type(value) is not str or value not in allowed:
+            record[key] = "other" if value else None
+
+
 def record_interaction(
     *, tenant_id: str, request_id: Optional[str] = None, trace_id: Optional[str] = None, user: Optional[str] = None,
     question: str = "", answer_text: str = "", answer_mode: Optional[str] = None, guard_reason: Optional[str] = None,
@@ -182,7 +217,9 @@ def record_interaction(
     if level == "off":
         return None
     stamp = now or datetime.now(timezone.utc)
-    cited = _citations(citations)
+    if minimal_storage() and (type(tenant_id) is not str or not runtime_settings.TENANT_RE.fullmatch(tenant_id)):
+        raise RecordError("invalid tenant identifier")
+    cited = _citations(citations) if level != "anonymous" else []
     record: Dict[str, Any] = {
         "id": "rec-" + uuid.uuid4().hex[:20], "t": stamp.isoformat(), "tenant_id": tenant_id, "level": level, "source": source,
         "request_id": request_id, "trace_id": trace_id, "answer_mode": answer_mode, "guard_reason": guard_reason,
@@ -190,6 +227,8 @@ def record_interaction(
         "generation_mode": generation_mode, "degraded": bool(degraded), "intent": intent, "question_type": question_type,
     }
     if level == "anonymous":
+        if minimal_storage():
+            _limit_record(record)
         record["user"] = pseudonym(user)
     else:
         record.update(user=user, question=_text(question), answer_text=_text(answer_text), citations=cited)
@@ -231,26 +270,47 @@ def latest_reviews() -> Dict[str, Dict[str, Any]]:
     return out
 
 
-def feedback_by_token(*, limit: int = 50000) -> Dict[str, Dict[str, Any]]:
-    """The newest feedback of each token (the request id or trace id the user's screen sent), from the audit log."""
+def _feedback_rows(limit: int):
     base = Path(config.RUNS_DIR) / "audit" / "feedback_events.jsonl"
     files = sorted(base.parent.glob(f"{base.stem}.*{base.suffix}")) + ([base] if base.exists() else [])
-    out: Dict[str, Dict[str, Any]] = {}
     seen = 0
     for path in files:
         for row in _read_file(path):
             seen += 1
             if seen > limit:
-                return out
-            for key in ("feedback_token", "request_id", "trace_id"):
-                if row.get(key):
-                    out[str(row[key])] = {"type": row.get("feedback_type"), "bad_reason": row.get("bad_reason"),
-                                          "comment": row.get("comment"), "t": row.get("timestamp")}
+                return
+            yield row, {"type": row.get("feedback_type"), "bad_reason": row.get("bad_reason"),
+                        "comment": row.get("comment"), "t": row.get("timestamp")}
+
+
+def feedback_by_token(*, limit: int = 50000) -> Dict[str, Dict[str, Any]]:
+    """Legacy token index. Use the tenant-scoped index for record joins."""
+    return {str(row[key]): value for row, value in _feedback_rows(limit)
+            for key in ("feedback_token", "request_id", "trace_id") if row.get(key)}
+
+
+def _feedback_index():
+    out = {}
+    for row, value in _feedback_rows(50000):
+        tenant = str(row.get("tenant_id") or "default")
+        for key in ("feedback_token", "request_id", "trace_id"):
+            if row.get(key):
+                out[tenant, str(row[key]), "token"] = value
+        if row.get("request_id") and row.get("linked") is not False:
+            out[tenant, str(row["request_id"]), "request"] = value
     return out
 
 
-def _joined(record: Dict[str, Any], reviews: Mapping[str, Any], feedback: Mapping[str, Any]) -> Dict[str, Any]:
-    fb = next((feedback[str(record[k])] for k in ("request_id", "trace_id") if record.get(k) and str(record[k]) in feedback), None)
+def _joined(record: Dict[str, Any], reviews: Mapping[str, Any], feedback: Mapping) -> Dict[str, Any]:
+    # Only legacy/compat rows have the trace_id field (including null).
+    # A client token must never shadow a server request after a mode change.
+    kind = "token" if "trace_id" in record else "request"
+    fb = None
+    for field in ("request_id", "trace_id"):
+        if record.get(field):
+            fb = feedback.get((record.get("tenant_id"), str(record[field]), kind))
+            if fb is not None:
+                break
     review = reviews.get(record["id"])
     return {**record, "feedback": fb, "review": ({k: review.get(k) for k in ("verdict", "reasons", "note", "expected_answer", "reviewer", "at")}
                                                   if review else None)}
@@ -263,7 +323,7 @@ def list_records(
 ) -> Dict[str, Any]:
     """Records, newest first, with the feedback and the judgement joined in. `tenants` limits to an administrator's tenants."""
     allowed = set(tenants) if tenants is not None else None
-    reviews, fb = latest_reviews(), feedback_by_token()
+    reviews, fb = latest_reviews(), _feedback_index()
     wanted = (text or "").strip().lower()
     matched: List[Dict[str, Any]] = []
     for record in iter_records(days, today=today):
@@ -295,7 +355,7 @@ def get_record(record_id: str, *, days: int = 400, today: Optional[date] = None)
         return None
     for record in iter_records(days, today=today):
         if record.get("id") == record_id:
-            return _joined(record, latest_reviews(), feedback_by_token())
+            return _joined(record, latest_reviews(), _feedback_index())
     return None
 
 
@@ -321,7 +381,7 @@ def review(record_id: str, *, verdict: str, reviewer: str, reasons: Iterable[str
 def stats(days: int = 7, *, tenants: Optional[Iterable[str]] = None, today: Optional[date] = None) -> Dict[str, Any]:
     """Counts for the dashboard: exchanges, answer modes, abstentions, degraded answers, feedback, judgements."""
     allowed = set(tenants) if tenants is not None else None
-    reviews, fb = latest_reviews(), feedback_by_token()
+    reviews, fb = latest_reviews(), _feedback_index()
     out: Dict[str, Any] = {"days": days, "total": 0, "answer_modes": {}, "abstained": 0, "degraded": 0, "feedback": {}, "verdicts": {},
                            "unreviewed_with_negative_feedback": 0}
     for record in iter_records(days, today=today):

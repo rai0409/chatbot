@@ -10,6 +10,7 @@ from threading import Lock
 from typing import Any, Dict, Optional, Tuple
 
 import config
+from rag_core.chat_storage_policy import minimal_storage
 from rag_core.question_normalization import fold_long_vowels, normalize_question_for_exact_match
 
 
@@ -21,7 +22,7 @@ _CACHE: "OrderedDict[Tuple, Tuple[float, Dict[str, Any]]]" = OrderedDict()
 
 
 def enabled() -> bool:
-    return bool(getattr(config, "ANSWER_CACHE_ENABLED", False))
+    return not minimal_storage() and bool(getattr(config, "ANSWER_CACHE_ENABLED", False))
 
 
 def _max_entries() -> int:
@@ -343,12 +344,27 @@ def access_scope_digest(api_auth: Any) -> Optional[str]:
 
     "" when retrieval is not filtered per caller; "acl:<digest>" of the caller's principals when it is; None when it
     is filtered but the caller has no principal: the answer must then neither be read from nor written to the cache."""
-    if not acl_scoped_retrieval_enabled():
-        return ""
-    principals = caller_principals(api_auth)
-    if not principals:
+    from rag_core import document_policy
+
+    scoped = acl_scoped_retrieval_enabled()
+    principals = caller_principals(api_auth) if scoped else ()
+    # A verified document binding already scopes the cache to this subject,
+    # tenant, grant set and generation. Ordinary ACL callers still need a principal.
+    if scoped and not principals and not (document_policy.active() and getattr(api_auth, "document_subject", None)):
         return None
-    return "acl:" + hashlib.sha256("\n".join(principals).encode("utf-8")).hexdigest()[:32]
+    if document_policy.active():
+        # Keep the C2E scope format for both evidence and cache keys. This
+        # covers uncited generation inputs and excludes prior generations.
+        revision = document_policy.scope()
+        if revision is None:
+            return None
+        data = repr(("document-read-v1", revision, principals))
+    elif scoped:
+        data = "\n".join(principals)
+    else:
+        return ""
+    return "acl:" + hashlib.sha256(data.encode("utf-8")).hexdigest()[:32]
+
 
 
 def key_digest(key: Tuple) -> str:

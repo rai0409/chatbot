@@ -64,7 +64,16 @@ Generate secrets with `python -c "import secrets; print(secrets.token_urlsafe(48
   verify with `python scripts/verify_audit_chain.py` (exit code 1 on tampering).
 - Files rotate at `AUDIT_MAX_BYTES`. Ship rotated files to the customer's log
   archive; keep the chain files together.
-- Question text: `AUDIT_QUESTION_MODE=plain|mask|hash|drop` per the customer's policy.
+- General text policy uses `AUDIT_QUESTION_MODE=plain|mask|hash|drop`.
+- Production events of kind `chat` keep operational fields only, including server request IDs,
+  tenant, outcome and citation count when available. Client trace IDs, document names, QA aliases
+  and free-text fields are omitted even with plain or mask. Explicit hash retains only the
+  existing digest of the bounded question. Drop applies the same minimization outside production.
+  Use server request IDs for new chat failures. Exception messages and tracebacks are omitted
+  from the chat handlers' error logs. Existing files remain unchanged.
+- Evidence, conversation records, cache, feedback and product preview have separate policies.
+  In particular, disabling question logging does not remove source names from evidence.
+- With `CHAT_STORAGE_MODE=minimal`, regular chat audit omits the actor, client trace, raw and derived questions, question digests, source names and arbitrary labels even in development. It keeps server correlation IDs, tenant, bounded outcomes and counters. Evidence and records have separate ceilings described in `answer_evidence.md` and `records.md`. This mode does not redact existing data, external logs or feedback.
 - Alert when `audit_write_failures_total` appears on `/metrics`.
 
 ## 6. Not covered yet

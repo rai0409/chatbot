@@ -316,8 +316,8 @@
   });
 
   // --- feedback ---------------------------------------------------------------------------
-  function sendFeedback(token, type, tenantId, extra) {
-    var body = { feedback_token: token, trace_id: token, feedback_type: type, tenant_id: tenantId };
+  function sendFeedback(token, requestId, type, tenantId, extra) {
+    var body = { feedback_token: token, request_id: requestId, trace_id: token, feedback_type: type, tenant_id: tenantId };
     if (extra) { body.bad_reason = extra.reason || null; body.comment = extra.comment || null; }
     return fetch("/chat/feedback", { method: "POST", headers: headers(), body: JSON.stringify(body) })
       .then(function (r) { return r.ok; }).catch(function () { return false; });
@@ -344,7 +344,7 @@
     };
     var good = btn("👍 役に立った", "役に立った", function () {
       good.setAttribute("aria-pressed", "true");
-      sendFeedback(ctx.token, "good", ctx.tenantId).then(function (ok) { done(ok, "ありがとうございます"); });
+      sendFeedback(ctx.token, ctx.requestId, "good", ctx.tenantId).then(function (ok) { done(ok, "ありがとうございます"); });
     });
     good.classList.add("fb");
     var bad = btn("👎 役に立たなかった", "改善のため理由を選んでください", function () {
@@ -363,7 +363,7 @@
       var note = document.createElement("textarea"); note.placeholder = "補足（任意。個人情報は書かないでください）"; note.maxLength = 500;
       var submit = document.createElement("button"); submit.type = "button"; submit.textContent = "送信";
       submit.addEventListener("click", function () {
-        sendFeedback(ctx.token, "bad", ctx.tenantId, { reason: chosen || "other", comment: note.value.trim() }).then(function (ok) {
+        sendFeedback(ctx.token, ctx.requestId, "bad", ctx.tenantId, { reason: chosen || "other", comment: note.value.trim() }).then(function (ok) {
           box.remove(); done(ok, "ご意見を受け付けました");
         });
       });
@@ -372,7 +372,7 @@
     });
     bad.classList.add("fb");
     var human = btn("担当者に確認", "担当者の確認を依頼", function () {
-      sendFeedback(ctx.token, "human_review_requested", ctx.tenantId).then(function (ok) { done(ok, "担当者への確認を依頼しました"); });
+      sendFeedback(ctx.token, ctx.requestId, "human_review_requested", ctx.tenantId).then(function (ok) { done(ok, "担当者への確認を依頼しました"); });
     });
     human.classList.add("fb");
     card.appendChild(bar);
@@ -410,7 +410,7 @@
     if (docs.length > 20) { failed(); return; }
     fetch("/chat/threads", {
       method: "POST", headers: ctx.headers,
-      body: JSON.stringify({ thread_id: ctx.threadId, question: ctx.question, answer_text: txt,
+      body: JSON.stringify({ thread_id: ctx.threadId, request_id: data.request_id, question: ctx.question, answer_text: txt,
         answer_mode: data.answer_mode || null, abstained: answerKind(data) === "abstain",
         citations_count: citations.length, source_docs: docs, tenant_id: ctx.tenantId })
     }).then(function (r) { if (validContext(ctx)) { if (r.ok) loadHistory(); else if (r.status !== 404) failed(); } }).catch(failed);
@@ -520,7 +520,9 @@
       : status === 429 ? "アクセスが集中しています。少し待って再試行してください。"
       : status === 503 ? "サービスが一時的に利用できません。しばらくしてから再試行してください。"
       : "回答を取得できませんでした。";
+    card.querySelector(".a").textContent = "";
     card.querySelector(".card-head").innerHTML = "";
+    citationsEl.textContent = "";
     card.appendChild(e);
   }
 
@@ -548,7 +550,7 @@
     }
     turn._citations = citations; turn._tenant = ctx.tenantId; turn._collection = ctx.collection;
     renderCitations(citations, ctx.tenantId, ctx.collection);
-    attachActions(turn, card, { token: ctx.token, tenantId: ctx.tenantId, collection: ctx.collection, deep: ctx.deep });
+    attachActions(turn, card, { token: ctx.token, requestId: data && data.request_id, tenantId: ctx.tenantId, collection: ctx.collection, deep: ctx.deep });
     saveTurn(ctx, data, card);
   }
 
@@ -557,16 +559,17 @@
     if (ctx.collection) body.staging_collection = ctx.collection;
     if (ctx.deep) body.deep = true;
     controller = window.AbortController ? new AbortController() : null;
-    var a = card.querySelector(".a");
+    var a = card.querySelector(".a"), settled = false;
+    var signal = controller ? controller.signal : undefined;
     return fetch("/chat/stream", {
       method: "POST", headers: ctx.headers, body: JSON.stringify(body),
-      signal: controller ? controller.signal : undefined
+      signal: signal
     }).then(function (resp) {
       if (!validContext(ctx)) return;
       if (!resp.ok || !resp.body) { showError(card, resp.status); return; }
       var reader = resp.body.getReader();
-      var decoder = new TextDecoder("utf-8");
-      var buf = "", streamed = "", settled = false;
+      var decoder = new TextDecoder("utf-8", { fatal: true });
+      var buf = "", streamed = "";
       function handleEvent(name, dataStr) {
         if (!validContext(ctx) || settled) return;
         var data = null;
@@ -595,6 +598,7 @@
       }
       function pump() {
         return reader.read().then(function (res) {
+          if (signal && signal.aborted) throw new DOMException("Stopped", "AbortError");
           if (res.done) {
             if (!settled && validContext(ctx)) showError(card, 0);
             return;
@@ -606,9 +610,12 @@
       }
       return pump();
     }).catch(function (err) {
-      if (!validContext(ctx)) return;
-      if (err && err.name === "AbortError") {
-        setKind(card, "grounded");
+      if (!validContext(ctx) || settled) return;
+      // Only a local stop gets the stop notice. No partial text becomes an answer.
+      if (err && err.name === "AbortError" && signal && signal.aborted) {
+        a.textContent = "";
+        card.querySelector(".card-head").innerHTML = "";
+        citationsEl.textContent = "";
         var s = document.createElement("div"); s.className = "err"; s.textContent = "回答の生成を停止しました。";
         card.appendChild(s);
         return;

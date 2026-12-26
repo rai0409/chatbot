@@ -40,6 +40,10 @@ def _server_turn_fields(request_id: Optional[str], tenant: str, answer_text: str
     record = answer_evidence.lookup_evidence(request_id, tenant, access_scope=access_scope) if request_id else None
     if record is None or record.get("answer_sha256") != answer_evidence.sha256_text(answer_text):
         return None
+    if record.get("id_encoding") == "sha256":
+        # A delayed POST after switching back to compat cannot recover names
+        # for redaction from minimal evidence. Do not trust client names.
+        raise HTTPException(status_code=404, detail="not found")
     cited = [c for c in record.get("cited") or [] if isinstance(c, dict)]
     docs: List[str] = []
     for entry in cited:
@@ -61,10 +65,11 @@ def _conversation_identity(api_auth: ApiAuthContext) -> str:
     return "anonymous"
 
 
-def _require_conversation_history() -> None:
+def _require_conversation_history(*, deleting: bool = False) -> None:
     # Default-off: the feature adds runtime surface, so when disabled the routes
     # behave as if absent (404), leaving default behavior unchanged.
-    if not conversation_store.conversation_history_enabled():
+    enabled = conversation_store.conversation_history_enabled if deleting else conversation_store.history_available
+    if not enabled():
         raise HTTPException(status_code=404, detail="not found")
 
 
@@ -132,7 +137,7 @@ def append_chat_thread(req: ConversationTurnRequest, api_auth: ApiAuthContext = 
 
 @router.delete("/chat/threads/{thread_id}")
 def delete_chat_thread(thread_id: str, api_auth: ApiAuthContext = Depends(require_api_auth_rate_limited), tenant_id: Optional[str] = None):
-    _require_conversation_history()
+    _require_conversation_history(deleting=True)
     validate_thread_id(thread_id)
     tenant = normalize_tenant_id(tenant_id)
     enforce_tenant_authorization(api_auth, tenant)

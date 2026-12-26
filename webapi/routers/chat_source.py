@@ -6,7 +6,7 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 import config
-from rag_core import answer_cache, answer_evidence
+from rag_core import answer_cache, answer_evidence, document_policy
 from rag_core.approved_qa import load_approved_qa
 from rag_core.audit_log import set_audit_actor
 from rag_core.mail_access import is_private_mail_record
@@ -76,9 +76,11 @@ def chat_source(
     from rag_core import retrieval
 
     row = retrieval.chunk_row(chunk_id, staging) if staging else retrieval.chunk_row(chunk_id)
-    if not row and not staging:
+    # The fallback has no trusted document UID or dependency set.
+    if not row and not staging and not document_policy.active():
         row = _approved_source_row(chunk_id, tenant)
-    if not row or normalize_tenant_id(row.get("tenant_id")) != tenant or is_private_mail_record(row, chunk_id):
+    if (not row or normalize_tenant_id(row.get("tenant_id")) != tenant
+            or is_private_mail_record(row, chunk_id) or not document_policy.allows(row, staging)):
         raise HTTPException(status_code=404, detail="source not found")
     text = str(row.get("display_text") or row.get("text") or "")
     limit = 1500
@@ -93,6 +95,8 @@ def chat_source(
     }
     if request_id:
         out.update(_version_check(request_id, tenant, chunk_id, number, row, access_scope=answer_cache.access_scope_digest(api_auth), collection=staging))
+    if not document_policy.current(tenant):
+        raise HTTPException(status_code=404, detail="source not found")
     return out
 
 
@@ -106,10 +110,11 @@ def _version_check(request_id: str, tenant: str, chunk_id: str, number: Optional
     result: Dict[str, Any] = {"request_id": request_id, "evidence_found": False, "stale": None,
                               "index_generation": current_generation}
     record = answer_evidence.lookup_evidence(request_id, tenant, access_scope=access_scope)
-    if record is None or (record.get("collection") or None) != (collection or None):
+    if record is None or (record.get("collection") or None) != answer_evidence.evidence_chunk_id(record, collection or None):
         return result
     result["evidence_found"] = True
     entry = answer_evidence.cited_entry(record, number=number, chunk_id=None if number is not None else chunk_id)
+    chunk_id = answer_evidence.evidence_chunk_id(record, chunk_id)
     if entry is None or (chunk_id != entry.get("chunk_id") and chunk_id not in (entry.get("member_chunk_ids") or [])):
         result["cited"] = False
         return result

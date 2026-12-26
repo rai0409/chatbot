@@ -54,4 +54,4 @@ def record_chat(
             user_agent=headers.get("user-agent") if headers is not None else None,
         )
     except Exception:  # noqa: BLE001 - the records never break an answer
-        logging.exception("recording a chat exchange failed")
+        logging.error("recording a chat exchange failed")

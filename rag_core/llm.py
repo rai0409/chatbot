@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
 import config
-from rag_core import llm_gateway, llm_profiles
+from rag_core import document_policy, llm_gateway, llm_profiles
 
 FEATURES = ("generate", "rewrite", "verify", "judge")
 LAYERS = ("global", "tenant", "feature", "endpoint")
@@ -190,6 +190,9 @@ def complete(
         if callable(with_options):
             chat_client = with_options(max_retries=0)
         for attempt in range(attempts):
+            # Recheck before each outbound attempt, including after retry backoff.
+            if not document_policy.current(tenant_id):
+                raise PermissionError("document authorization unavailable")
             try:
                 return chat_client.chat.completions.create(
                     model=profile.model or config.CHAT_MODEL, messages=messages, temperature=temperature,

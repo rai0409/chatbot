@@ -206,6 +206,25 @@ def _assert_no_cross_tenant_id_collision(collection, ids, metas) -> None:
         )
 
 
+def _vector_metadata(row: Dict[str, Any], chunk_id: str, generation: str) -> Dict[str, Any]:
+    meta = dict(row)
+    meta["id"] = chunk_id
+    meta.pop("text", None)
+    meta["tenant_id"] = str(meta.get("tenant_id") or "").strip() or "default"
+    meta["index_generation"] = generation
+    meta.setdefault("normalization_version", active_normalization_version())
+    if not meta.get("source_pages"):
+        meta["source_pages"] = [-1]
+        meta.setdefault("searchable", 1)
+    if meta.get("searchable") is None:
+        meta["searchable"] = 1
+    source_pages = _numeric_source_pages(meta.get("source_pages"))
+    if source_pages:
+        meta["source_page_start"] = source_pages[0]
+        meta["source_page_end"] = source_pages[-1]
+    return _sanitize_metadata(meta)
+
+
 def ingest_canonical_rows(
     rows: Iterable[Dict[str, Any]],
     *,
@@ -303,22 +322,7 @@ def ingest_canonical_rows(
         if not embed_parents and str(row.get("chunk_role") or "").strip().lower() == "parent":
             parents_not_embedded += 1
             continue
-        meta = dict(row)
-        meta["id"] = chunk_id
-        meta.pop("text", None)
-        meta["tenant_id"] = str(meta.get("tenant_id") or "").strip() or "default"
-        meta["index_generation"] = generation
-        meta.setdefault("normalization_version", active_normalization_version())
-        if not meta.get("source_pages"):
-            meta["source_pages"] = [-1]
-            meta.setdefault("searchable", 1)
-        if meta.get("searchable") is None:
-            meta["searchable"] = 1
-        source_pages = _numeric_source_pages(meta.get("source_pages"))
-        if source_pages:
-            meta["source_page_start"] = source_pages[0]
-            meta["source_page_end"] = source_pages[-1]
-        meta = _sanitize_metadata(meta)
+        meta = _vector_metadata(row, chunk_id, generation)
 
         batch_ids.append(chunk_id)
         batch_texts.append(str(text))
@@ -362,6 +366,85 @@ def _keyword_row(r: Dict[str, Any], generation_id: Optional[str]) -> Dict[str, A
     # change of NORMALIZATION_PROFILE is detected from this field.
     r.setdefault("normalization_version", active_normalization_version())
     return r
+
+
+def index_internal_document(
+    ledger, tenant: str, actor: str, expected: str, uid: str, rows: Iterable[Dict[str, Any]],
+    *, keyword_path: str | Path, collection: str = "", client=None,
+) -> str:
+    """Private writer for a single ledger-managed document.
+
+    A trusted import job supplies the registration handle independently of the
+    content. Rename and re-split reuse that handle. A replacement document must
+    be registered separately, even when its source or bytes coincide. The
+    ordinary JSONL CLI cannot mint authenticated rows.
+    """
+    from rag_core.document_index import PROOF, proof, signing_key
+    from rag_core.mail_access import is_private_mail_record
+
+    key = signing_key()
+    if str(uuid.UUID(uid)) != uid or uuid.UUID(uid).version != 4:
+        raise ValueError("invalid document handle")
+    prepared = []
+    ids = set()
+    for raw in rows:
+        row = dict(raw)
+        if (is_private_mail_record(row) or row.get("__parse_error__")
+                or "document_uid" in row or PROOF in row
+                or row.get("tenant_id", tenant) != tenant or row.get("collection", collection) != collection):
+            raise ValueError("invalid internal document row")
+        local_id = str(row.get("id") or "").strip()
+        if not local_id or not isinstance(row.get("text"), str) or not row["text"].strip():
+            raise ValueError("missing chunk ID or content")
+        chunk_id = f"{uid}:{local_id}"
+        if chunk_id in ids:
+            raise ValueError("duplicate chunk ID")
+        ids.add(chunk_id)
+        row.update(id=chunk_id, tenant_id=tenant, document_uid=uid, collection=collection)
+        if row.get("parent_chunk_id"):
+            row["parent_chunk_id"] = f"{uid}:{str(row['parent_chunk_id']).strip()}"
+        prepared.append(row)
+    if not prepared:
+        raise ValueError("empty document")
+
+    # A delayed older job must never remove a newer committed index. Hold a
+    # separate corpus lock through publication, including generation allocation.
+    from rag_core.index_generation import flock_exclusive
+
+    target = Path(keyword_path).resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.with_name(f".{target.name}.publish.lock").open("a+") as lock:
+        flock_exclusive(lock, wait_seconds=0, what="document index")
+        # Invalidate old cache keys and prior index rows before writing. A failed
+        # write may require reindexing. Old rows cannot be replayed as the new one.
+        generation = ledger.reindex(tenant, actor, expected, uid, collection)
+        keywords = []
+        vectors = []
+        for row in prepared:
+            keyword = _keyword_row(row, generation)
+            vector = _vector_metadata(keyword, keyword["id"], generation)
+            vector[PROOF] = proof(key, "vector", dict(vector, text=row["text"]))
+            vectors.append(dict(keyword, **{PROOF: vector[PROOF]}))
+            keyword[PROOF] = proof(key, "keyword", keyword)
+            keywords.append(keyword)
+
+        name = collection or None
+        ingest_canonical_rows(vectors, collection_name=name, client=client, replace_documents=False,
+                              generation_id=generation)
+        # The normal document key uses a filename. Here both deletion paths must
+        # also preserve independently registered documents with identical names.
+        store_collection = store.get_vectorstore(collection_name=name)
+        where = {"$and": [{"tenant_id": tenant}, {"document_uid": uid}]}
+        found = store_collection.get(where=where, include=[])["ids"]
+        stale = [chunk_id for chunk_id in found if chunk_id not in ids]
+        if stale:
+            store_collection.delete(ids=stale, where=where)
+        _rewrite_keyword_corpus(
+            Path(keyword_path),
+            lambda old: (old.get("tenant_id"), old.get("document_uid")) == (tenant, uid),
+            keywords,
+        )
+        return generation
 
 
 def write_keyword_rows(

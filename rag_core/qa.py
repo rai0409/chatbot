@@ -8,7 +8,7 @@ import uuid
 from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 import config
-from rag_core import embedding_provider, ja_terms, query_preprocess
+from rag_core import document_policy, embedding_provider, ja_terms, query_preprocess
 from rag_core import cross_encoder_reranker as _ce_module
 from rag_core.cross_encoder_reranker import rerank as cross_encoder_rerank
 from rag_core.ja_text import normalize_for_index, normalize_japanese_text
@@ -740,6 +740,7 @@ def _create_chat_completion(client, messages, profile=None):
     model, timeout, max_tokens = _generation_limits(profile)
     for attempt in range(attempts):
         try:
+            document_policy.require_current()
             return client.chat.completions.create(
                 model=model,
                 messages=messages,
@@ -766,6 +767,7 @@ def _stream_chat_completion(client, messages, profile=None):
     for attempt in range(attempts):
         emitted = False
         try:
+            document_policy.require_current()
             stream = client.chat.completions.create(
                 model=model,
                 messages=messages,
@@ -868,6 +870,7 @@ def _finalize_generated_answer(
     if not used_fallback and getattr(config, "GROUNDING_VERIFY_ENABLED", False):
         # Step 4-3: every sentence must be supported by the evidence it cites. Unsupported ones are dropped; an
         # answer with nothing left becomes the extractive one.
+        document_policy.require_current()
         checked = grounding.verify_answer(raw, grounded, tenant_id=tenant_id, client=client)
         if checked.kept == 0:
             raw = extractive_fallback(q, grounded)
@@ -1150,6 +1153,7 @@ def _apply_answer_rewrite(
     if not llm.check("rewrite", tenant_id).allowed:
         return result
     raw = _extractive_answer_raw(question, state.selected_context)
+    document_policy.require_current()
     outcome = answer_rewrite.rewrite_answer(
         raw, question, tenant_id=tenant_id, client=client if hasattr(client, "chat") else None
     )
@@ -1557,7 +1561,13 @@ def _retrieve_and_rerank(
                 create_collection_if_missing=create_missing,
             )
         )
+    if document_policy.active():
+        if not document_policy.current(tenant_id):
+            return [], [], []
+        before_rerank = [ch for ch in before_rerank if document_policy.allows(ch.metadata, collection_name)]
     before_rerank = _decorate_score_details(scoring_query, before_rerank, query_type=query_type)
+    if not document_policy.current(tenant_id):
+        return [], [], []
     if expansions:
         # Hits on synonyms count like hits on the question's own terms.
         child_ranked = rerank_chunks(question, before_rerank, intent=intent, expansions=list(expansions))
@@ -1587,6 +1597,8 @@ def _retrieve_and_rerank(
         # Optional semantic stage over the already tenant-filtered, heuristic-
         # ranked candidates; reorders the fused top-N before parent expansion.
         _ce_module.reset_last_run()
+        if not document_policy.current(tenant_id):
+            return [], [], []
         child_ranked = cross_encoder_rerank(question, child_ranked)
         ce_run = _ce_module.last_run()
         if ce_run is not None and stats is not None:
@@ -1616,6 +1628,8 @@ def _retrieve_and_rerank(
             collection_name=collection_name,
         )
     context_ranked = _decorate_score_details(scoring_query, context_ranked, query_type=query_type)
+    if not document_policy.current(tenant_id):
+        return [], [], []
     return before_rerank, child_ranked, context_ranked
 
 
@@ -1815,6 +1829,8 @@ def _build_retrieval_trace(
         guard_reason=guard_reason,
         used_fallback=used_fallback,
     )
+    if not document_policy.current(tenant_id):
+        raise PermissionError("document authorization unavailable")
     return trace, state, started_at
 
 
@@ -1908,6 +1924,7 @@ def _answer_query_impl(
             rag_profile_id=rag_profile_id,
             started_at=started_at,
         )
+        document_policy.require_current()
         return result, trace
 
     grounded = state.selected_context
@@ -1954,16 +1971,19 @@ def _answer_query_impl(
             rag_profile_id=rag_profile_id,
             started_at=started_at,
         )
+        document_policy.require_current()
         return result, trace
 
     # Validation, grounding and citations use exactly the evidence text the model is shown (blocks are truncated).
     seen = truncate_to_evidence(grounded)
+    document_policy.require_current()
     messages = build_messages(q, build_evidence_blocks(seen), tenant_id)
     generation_started = time.perf_counter()
     try:
         if client is None and not llm_profiles.configured():
             client = ensure_openai_client(base_url=config.OPENAI_BASE_URL)
         # Through the gateway: the route's profiles in order, a breaker per profile, the usage line.
+        document_policy.require_current()
         resp = llm_gateway.invoke(
             "generate", tenant_id, lambda chat_client, profile: _create_chat_completion(chat_client, messages, profile),
             client=client, estimate_input="".join(str(m.get("content") or "") for m in messages),
@@ -1994,6 +2014,7 @@ def _answer_query_impl(
             rag_profile_id=rag_profile_id,
             started_at=started_at,
         )
+        document_policy.require_current()
         return result, trace
     trace.setdefault("stage_latency_ms", {})["generation_ms"] = int(
         (time.perf_counter() - generation_started) * 1000
@@ -2033,6 +2054,7 @@ def _answer_query_impl(
         rag_profile_id=rag_profile_id,
         started_at=started_at,
     )
+    document_policy.require_current()
     return result, trace
 
 
@@ -2111,6 +2133,7 @@ def answer_query_stream(
         "guard_reason": state.guard_reason,
         "used_fallback": state.used_fallback,
     }
+    document_policy.require_current()
 
     if state.guard_reason:
         raw = _guard_fallback_raw(state.guard_reason)
@@ -2137,6 +2160,7 @@ def answer_query_stream(
         result = _apply_profile_validation(
             question, result, trace, state, rag_profile_id=rag_profile_id, started_at=started_at
         )
+        document_policy.require_current()
         yield "final", (result, trace)
         return
 
@@ -2179,6 +2203,7 @@ def answer_query_stream(
         result = _apply_profile_validation(
             question, result, trace, state, rag_profile_id=rag_profile_id, started_at=started_at
         )
+        document_policy.require_current()
         yield "final", (result, trace)
         return
 
@@ -2191,12 +2216,14 @@ def answer_query_stream(
     max_buffer_chars = 1_000_000
     # Validation, grounding and citations use exactly the evidence text the model is shown (blocks are truncated).
     seen = truncate_to_evidence(grounded)
+    document_policy.require_current()
     messages = build_messages(q, build_evidence_blocks(seen), tenant_id)
     pieces: List[str] = []
     generation_started = time.perf_counter()
     try:
         if client is None and not llm_profiles.configured():
             client = ensure_openai_client(base_url=config.OPENAI_BASE_URL)
+        document_policy.require_current()
         for delta_text in llm_gateway.invoke_stream(
             "generate", tenant_id, lambda chat_client, profile: _stream_chat_completion(chat_client, messages, profile),
             client=client, estimate_input="".join(str(m.get("content") or "") for m in messages),
@@ -2234,6 +2261,7 @@ def answer_query_stream(
         result = _apply_profile_validation(
             question, result, trace, state, rag_profile_id=rag_profile_id, started_at=started_at
         )
+        document_policy.require_current()
         yield "final", (result, trace)
         return
     trace.setdefault("stage_latency_ms", {})["generation_ms"] = int(
@@ -2275,7 +2303,10 @@ def answer_query_stream(
                 and strip_reference_block(generated_raw) == generated_raw
                 and drop_empty_shortage_lines(generated_raw) == raw):
             for piece in pieces:
+                document_policy.require_current()
                 yield "delta", {"text": piece}
         else:
+            document_policy.require_current()
             yield "delta", {"text": result.answer_text}
+    document_policy.require_current()
     yield "final", (result, trace)

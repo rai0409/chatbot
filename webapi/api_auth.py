@@ -40,6 +40,8 @@ class ApiAuthContext:
     # Optional RBAC role (Prompt047): admin / operator / user / viewer. None
     # means "no role asserted" (API key path); defaults preserve prior behavior.
     role: str | None = None
+    # Issuer-scoped, server-derived OIDC reference. Never an authorization decision.
+    document_subject: str | None = field(default=None, repr=False)
 
     def tenant_allowed(self, tenant_id) -> bool:
         if not self.tenant_authorization_enabled:
@@ -71,6 +73,7 @@ def _default_tenant_only(ctx: ApiAuthContext) -> ApiAuthContext:
         allowed_tenants=frozenset({_DEFAULT_TENANT_ID}),
         key_fingerprint=ctx.key_fingerprint,
         role=ctx.role,
+        document_subject=ctx.document_subject,
     )
 
 

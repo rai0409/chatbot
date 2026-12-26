@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import config
+from rag_core.chat_storage_policy import minimal_storage
 
 
 _ENABLED_VALUES = {"1", "true", "yes", "on"}
@@ -63,6 +64,19 @@ def _clean_source_docs(source_docs: Any) -> List[str]:
 
 def conversation_history_enabled() -> bool:
     return str(os.getenv("CONVERSATION_HISTORY_ENABLED", "")).strip().lower() in _ENABLED_VALUES
+
+
+def history_available() -> bool:
+    """The UI and chat context are disabled together. Retention stays active."""
+    from rag_core import document_policy
+
+    # Legacy transcripts lack complete document dependencies. Keep deletion available.
+    return conversation_history_enabled() and not minimal_storage() and not document_policy.active()
+
+
+def _require_writable_history() -> None:
+    if minimal_storage():
+        raise ValueError("conversation storage disabled")
 
 
 def _max_threads() -> int:
@@ -132,6 +146,7 @@ def append_turn(
     provenance: Optional[str] = None,
     request_id: Optional[str] = None,
 ) -> Dict[str, Any]:
+    _require_writable_history()
     # Persist one Q/A turn scoped to (tenant, identity). Only the caller's own
     # text is stored; no keys/secrets. Returns the stored record.
     # provenance: "server" when answer_mode / citations / source_docs come from the server evidence record of
@@ -529,6 +544,7 @@ def _owner_key(tenant_id: str, identity: str) -> tuple:
 
 def _pg_append_turn(tenant_id, identity, thread_id, *, question, answer_text, answer_mode, abstained, citations_count,
                     source_docs=None, provenance=None, request_id=None):
+    _require_writable_history()
     tenant, owner = _owner_key(tenant_id, identity)
     record = {
         "ts": _clock(),

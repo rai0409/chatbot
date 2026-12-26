@@ -14,7 +14,10 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
+import json
 import os
+import re
 import secrets
 import time
 from collections.abc import Mapping
@@ -216,7 +219,7 @@ def verify_id_token(id_token: str, *, jwks: Dict[str, Any], issuer: str, audienc
     oidc_hardening.validate_azp(dict(claims), audience)
     if str(claims.get("nonce") or "") != str(nonce or ""):
         raise ValueError("oidc nonce mismatch")
-    if not str(claims.get("sub") or "").strip():
+    if not isinstance(claims.get("sub"), str) or not claims["sub"].strip():
         raise ValueError("oidc token missing sub")
     return dict(claims)
 
@@ -349,11 +352,17 @@ def complete_login(*, code: str, state: str, txn_cookie: str) -> str:
         _record_auth_rejection("oidc_tenant_unmapped")
         raise HTTPException(status_code=403, detail="oidc identity not authorized for any tenant")
 
-    fingerprint = _key_fingerprint(str(claims.get("sub")))
+    # Only the verified pair determines the principal. Keep the exact strings
+    # and encode the pair unambiguously. Session-secret rotation also rotates
+    # this namespace, requiring explicit re-provisioning of document access.
+    principal = json.dumps(["document-subject-v1", claims["iss"], claims["sub"]], separators=(",", ":"))
+    subject = hmac.new(cfg["session_secret"].encode(), principal.encode(), hashlib.sha256).hexdigest()
+    fingerprint = _key_fingerprint(claims["sub"])
     metrics_registry.increment("api_oidc_auth_total", "accepted")
     metrics_registry.increment("api_role_total", str(role))
     session = _sign(
         {
+            "document_subject": subject,
             "fp": fingerprint, "authz": bool(authz), "tenants": "|".join(sorted(allowed)), "role": str(role),
             # sid / iat make a session revocable (logout, admin revoke).
             "sid": secrets.token_urlsafe(16), "iat": int(time.time()),
@@ -410,11 +419,17 @@ def resolve_oidc_session(headers: Mapping[str, str] | None) -> Optional[ApiAuthC
     authz = bool(data.get("authz"))
     tenants = str(data.get("tenants") or "")
     allowed = frozenset(t for t in tenants.split("|") if t) if authz else frozenset()
+    # Legacy sessions remain valid for ordinary use but cannot supply a
+    # document principal. Never infer one from the audit fingerprint or role.
+    subject = data.get("document_subject")
+    if not isinstance(subject, str) or not re.fullmatch("[0-9a-f]{64}", subject):
+        subject = None
     return ApiAuthContext(
         authenticated=True,
         tenant_authorization_enabled=authz,
         allowed_tenants=allowed,
         key_fingerprint=str(data["fp"]),
+        document_subject=subject,
         role=str(data.get("role") or "") or None,
     )
 

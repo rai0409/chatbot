@@ -19,7 +19,7 @@ from typing import Any, Dict, FrozenSet, Iterator, List, Optional, Sequence, Tup
 
 import config
 from rank_bm25 import BM25Okapi
-from rag_core import embedder, index_generation, ja_terms, ja_tokenizer, quantities, store
+from rag_core import document_policy, embedder, index_generation, ja_terms, ja_tokenizer, quantities, store
 from rag_core.mail_access import is_private_mail_record, public_vector_row, vector_columns
 from rag_core.bm25_index import InvertedBM25
 from rag_core.ja_text import (
@@ -476,6 +476,14 @@ def _index_for_collection(collection_name: Optional[str]) -> _KeywordIndex:
     # Called without arguments for the served corpus so tests that replace
     # _load_keyword_index with a zero-argument stub keep working.
     path = keyword_index_path_for_collection(collection_name)
+    if document_policy.active():
+        # Do not reuse or populate a shared BM25 or
+        # typo-correction vocabulary. Filter *before* indexing and scoring.
+        engine, _, k1, b = _keyword_settings()
+        return _build_keyword_index_fresh(
+            path, ja_tokenizer.active_tokenizer_name(), engine, k1, b, _reading_lane_enabled(),
+            include=lambda row: document_policy.allows_indexed(row, collection_name),
+        )
     if path == index_generation.served_keyword_path():
         return _load_keyword_index()
     return _load_keyword_index(path)
@@ -751,7 +759,7 @@ def _build_keyword_index(
 
 
 def _build_keyword_index_fresh(
-    path: str, tokenizer_name: str, engine: str, k1: float, b: float, reading: bool = False
+    path: str, tokenizer_name: str, engine: str, k1: float, b: float, reading: bool = False, *, include=None
 ) -> _KeywordIndex:
     texts: List[str] = []
     norm_docs: List[str] = []
@@ -778,7 +786,11 @@ def _build_keyword_index_fresh(
                 # Mail is private until a verified per-resource ACL is wired
                 # through every read path. Never include its terms in BM25,
                 # typo vocabulary, citation lookup, or reading suggestions.
-                if is_private_mail_record(obj):
+                if (include is not None and not include(obj)) or is_private_mail_record(obj):
+                    continue
+                # An authenticated current row copied verbatim into the same
+                # restricted corpus must not count twice in the keyword lane.
+                if include is not None and str(obj.get("id") or "").strip() in id_to_index:
                     continue
                 text = str(obj.get("text") or "")
                 if not text:
@@ -787,7 +799,7 @@ def _build_keyword_index_fresh(
                 # one shared string each instead of one copy per row (stage 14).
                 meta = {
                     sys.intern(k): (sys.intern(v) if isinstance(v, str) and len(v) <= 80 else v)
-                    for k, v in obj.items() if k != "text"
+                    for k, v in obj.items() if k not in {"text", "_document_proof"}
                 }
                 searchable_text = _extract_searchable_text(text=text, obj=obj)
                 # 2026-11-22: display_text, searchable_text and the normalized
@@ -823,7 +835,7 @@ def _build_keyword_index_fresh(
                     id_to_index[chunk_id] = len(texts) - 1
     if not os.path.exists(path):
         _warn_degraded_keyword_index(path, len(texts), "missing_file")
-    elif not texts:
+    elif not texts and include is None:
         _warn_degraded_keyword_index(path, len(texts), "empty_corpus")
     if inverted is not None:
         bm25 = None
@@ -850,7 +862,9 @@ def chunk_row(chunk_id: str, collection_name: Optional[str] = None) -> Optional[
     """The stored row of one chunk (citation excerpts): the served corpus, or
     the keyword corpus of a staging collection."""
     row = _index_for_collection(collection_name).row(chunk_id)
-    return None if is_private_mail_record(row, chunk_id) else row
+    if is_private_mail_record(row, chunk_id) or not document_policy.allows(row, collection_name):
+        return None
+    return row
 
 
 def _load_collection_keyword_index(path: str) -> _KeywordIndex:
@@ -931,11 +945,16 @@ def vector_retrieve(
     collection_name: Optional[str] = None,
     create_collection_if_missing: bool = True,
 ) -> List[RetrievedChunk]:
+    where = _build_base_where(allowed_types, allowed_qualities, tenant_id=tenant_id)
+    if document_policy.active():
+        ids = document_policy.readable_ids(tenant_id, collection_name)
+        if not ids:
+            return []
+        where.update(tenant_id=tenant_id, document_uid={"$in": ids})
     collection = store.get_vectorstore(
         collection_name=collection_name,
         create_if_missing=create_collection_if_missing,
     )
-    where = _build_base_where(allowed_types, allowed_qualities, tenant_id=tenant_id)
     where.setdefault("type", {"$ne": "email"})
     embedding = _resolve_query_embedding(question, client, query_embedding)
     qa_gate = _ApprovedQaGate(tenant_id)
@@ -948,7 +967,8 @@ def vector_retrieve(
         if columns is None:
             return 0, []
         rows = [(row_id, text, meta, dist) for row_id, text, meta, dist in zip(*columns)
-                if public_vector_row(row_id, meta) and qa_gate.allows(meta)]
+                if public_vector_row(row_id, meta) and document_policy.allows_indexed(meta, collection_name, vector_text=text or "")
+                and qa_gate.allows(meta)]
         return len(columns[0]), rows
 
     fetched = n_results
@@ -970,6 +990,7 @@ def vector_retrieve(
     out: List[RetrievedChunk] = []
     for row_id, text, meta, dist in rows:
         m = dict(meta, id=row_id)
+        m.pop("_document_proof", None)
         m.pop("_evidence_source_row_sha256", None)  # vector rows are not the source API store
         m["retrieval_source"] = "vector"
         # Raw cosine distance survives fusion so the guard can use real
@@ -986,7 +1007,7 @@ def vector_retrieve(
     # so the dense rank used by the fusion is the similarity rank. Child chunks
     # used to be sorted first, which put a far child ahead of a near parent.
     out.sort(key=lambda ch: (float(ch.score), 0 if _is_child_chunk(ch.metadata) else 1))
-    return out[:top_k]
+    return out[:top_k] if document_policy.current(tenant_id) else []
 
 
 def keyword_retrieve(
@@ -997,6 +1018,8 @@ def keyword_retrieve(
     tenant_id: str = DEFAULT_TENANT_ID,
     collection_name: Optional[str] = None,
 ) -> List[RetrievedChunk]:
+    if not document_policy.current(tenant_id):
+        return []
     index = _index_for_collection(collection_name)
     if not len(index):
         return []
@@ -1098,7 +1121,7 @@ def keyword_retrieve(
                     score=min(0.25 + len(out) * 0.02, 0.95),
                 )
             )
-    return out
+    return out if document_policy.current(tenant_id) else []
 
 
 def _bm25_pool(matched, scores, limit: int) -> List[Tuple[int, float]]:
@@ -1468,7 +1491,9 @@ def hybrid_retrieve(
                 score=score,
             )
         )
-    return [ch for ch in out if not is_private_mail_record(ch.metadata)]
+    public = [ch for ch in out if not is_private_mail_record(ch.metadata)
+              and document_policy.allows(ch.metadata, collection_name)]
+    return public if document_policy.current(tenant_id) else []
 
 
 def expand_parent_chunks(
@@ -1481,14 +1506,17 @@ def expand_parent_chunks(
 ) -> List[RetrievedChunk]:
     # Never expand a private mail chunk into an answer, even if callers
     # supply an unfiltered seed or disable parent expansion.
-    chunks = [ch for ch in chunks if not is_private_mail_record(ch.metadata)]
+    if not document_policy.current(tenant_id):
+        return []
+    chunks = [ch for ch in chunks if not is_private_mail_record(ch.metadata)
+              and document_policy.allows(ch.metadata, collection_name)]
     if not getattr(config, "ENABLE_PARENT_EXPANSION", True):
-        return list(chunks)
+        return list(chunks) if document_policy.current(tenant_id) else []
     if not chunks:
         return []
     index = _index_for_collection(collection_name)
     if not index.id_to_index:
-        return list(chunks)
+        return list(chunks) if document_policy.current(tenant_id) else []
 
     parent_limit = max_parent_chunks or int(getattr(config, "MAX_PARENT_EXPANDED_CHUNKS", len(chunks)))
     char_limit = max_parent_context_chars or int(getattr(config, "MAX_PARENT_CONTEXT_CHARS", 2400))
@@ -1521,7 +1549,10 @@ def expand_parent_chunks(
             continue
 
         parent_row = index.row(parent_id)
-        if not parent_row or is_private_mail_record(parent_row, parent_id) or not _tenant_matches(parent_row, tenant_id):
+        if (not parent_row or is_private_mail_record(parent_row, parent_id)
+                or not _tenant_matches(parent_row, tenant_id)
+                or not document_policy.allows(parent_row, collection_name)
+                or (document_policy.active() and parent_row["document_uid"] != meta["document_uid"])):
             out.append(ch)
             continue
 
@@ -1601,7 +1632,7 @@ def expand_parent_chunks(
         expanded_parents += 1
         total_parent_chars += len(parent_text)
 
-    return out
+    return out if document_policy.current(tenant_id) else []
 
 
 def add_neighbor_chunks(
@@ -1624,15 +1655,19 @@ def add_neighbor_chunks(
     its whole section and gets no neighbors; a seed outside the parent/child
     layout never gets a parent row as a neighbor.
     """
-    seeds = [ch for ch in seeds if not is_private_mail_record(ch.metadata)]
+    if not document_policy.current(tenant_id):
+        return []
+    seeds = [ch for ch in seeds if not is_private_mail_record(ch.metadata)
+             and document_policy.allows(ch.metadata, collection_name)]
     out = list(seeds)
     wanted: Dict[Tuple[str, int], float] = {}
     # The parent_chunk_id a neighbor at the key may have ("" = no parent, i.e. a
     # flat chunk); a key wanted by several seeds accepts each seed's section.
     wanted_parents: Dict[Tuple[str, int], set] = {}
+    doc_field = "document_uid" if document_policy.active() else "doc_id"
     for seed in seeds:
         seed_meta = seed.metadata or {}
-        doc_id = seed_meta.get("doc_id")
+        doc_id = seed_meta.get(doc_field)
         idx = seed_meta.get("chunk_index")
         if doc_id is None or idx is None:
             continue
@@ -1652,7 +1687,7 @@ def add_neighbor_chunks(
             wanted[key] = min(wanted.get(key, float("inf")), float(seed.score) + 0.01)
             wanted_parents.setdefault(key, set()).add(seed_parent)
     if not wanted:
-        return out
+        return out if document_policy.current(tenant_id) else []
     base_where = _build_base_where(tenant_id=tenant_id)
     qa_gate = _ApprovedQaGate(tenant_id)
     try:
@@ -1662,13 +1697,17 @@ def add_neighbor_chunks(
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning("neighbor_chunks_unavailable %s", type(exc).__name__)
-        return out
+        return out if document_policy.current(tenant_id) else []
     keys = list(wanted)
     for start in range(0, len(keys), _NEIGHBOR_BATCH):
         batch = keys[start : start + _NEIGHBOR_BATCH]
-        clauses = [{"$and": [{"doc_id": doc_id}, {"chunk_index": index}]} for doc_id, index in batch]
+        clauses = [{"$and": [{doc_field: doc_id}, {"chunk_index": index}]} for doc_id, index in batch]
         where = clauses[0] if len(clauses) == 1 else {"$or": clauses}
         try:
+            if document_policy.active():
+                if not document_policy.current(tenant_id):
+                    return []
+                where = {"$and": [where, {"tenant_id": tenant_id}]}
             res = collection.get(where=where)
         except Exception as exc:  # noqa: BLE001
             logger.warning("neighbor_chunks_lookup_failed %s", type(exc).__name__)
@@ -1677,14 +1716,16 @@ def add_neighbor_chunks(
         if columns is None:
             continue
         for row_id, text, meta in zip(*columns):
-            if not public_vector_row(row_id, meta) or not _tenant_matches(meta, tenant_id):
+            if (not public_vector_row(row_id, meta) or not _tenant_matches(meta, tenant_id)
+                    or not document_policy.allows_indexed(meta, collection_name, vector_text=text or "")):
                 continue
             if not _meta_matches_where(meta or {}, base_where) or not qa_gate.allows(meta):
                 continue
             m = dict(meta, id=row_id)
+            m.pop("_document_proof", None)
             m.pop("_evidence_source_row_sha256", None)
             try:
-                key = (str(m.get("doc_id")), int(m.get("chunk_index")))
+                key = (str(m.get(doc_field)), int(m.get("chunk_index")))
             except (TypeError, ValueError):
                 continue
             if key not in wanted:
@@ -1704,4 +1745,4 @@ def add_neighbor_chunks(
                     score=wanted[key],
                 )
             )
-    return out
+    return out if document_policy.current(tenant_id) else []

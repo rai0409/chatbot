@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, validator
 
 import config
-from rag_core import answer_cache
+from rag_core import answer_cache, document_policy
 from rag_core import answer_evidence
 from rag_core import approved_similar
 from rag_core import approved_similar_feature_reranker
@@ -1058,7 +1058,7 @@ def resolve_chat_runtime_profile(tenant_id, *, customer_id=None) -> Optional[Dic
             or _CHAT_SAFE_PROFILE
         )
     except Exception:
-        logging.exception("chat tenant profile resolution failed; using safe profile")
+        logging.error("chat tenant profile resolution failed; using safe profile")
         profile_name = _CHAT_SAFE_PROFILE
         decision = "resolution_error"
 
@@ -1079,7 +1079,7 @@ def resolve_chat_runtime_profile(tenant_id, *, customer_id=None) -> Optional[Dic
             raw_limit = limits.get("max_candidates_internal")
             return True, (raw_limit if isinstance(raw_limit, int) and raw_limit > 0 else None)
         except Exception:
-            logging.exception("chat product profile load failed for %s; using safe profile", name)
+            logging.error("chat product profile load failed; using safe profile")
             return False, None
 
     ok, max_internal = _load_limit(profile_name)
@@ -1147,7 +1147,7 @@ def _profile_answer_policy(profile_name: str) -> Optional[Dict[str, Any]]:
     try:
         policy = build_route_policy(load_product_profile(profile_name))
     except Exception:  # noqa: BLE001  profile load failure is logged; no profile applied
-        logging.exception("chat answer policy: product profile %s failed to load", profile_name)
+        logging.error("chat answer policy profile load failed")
         return None
     if str(policy.get("profile_name") or "") != profile_name:
         return None
@@ -1167,7 +1167,7 @@ def resolve_chat_answer_policy(tenant_id, *, customer_id=None) -> Dict[str, Any]
     try:
         resolution = resolve_tenant_product_profile(tenant, customer_id=customer_id, strict=False)
     except Exception:  # noqa: BLE001  fail closed: policy_unavailable blocks the answer, logged
-        logging.exception("chat answer policy: tenant profile resolution failed")
+        logging.error("chat answer policy tenant profile resolution failed")
         metrics_registry.increment("chat_answer_policy_error_total", "resolution")
         policy.update(decision="resolution_error", blocked=True, block_reason="policy_unavailable")
         return policy
@@ -1200,7 +1200,7 @@ def resolve_chat_answer_policy(tenant_id, *, customer_id=None) -> Dict[str, Any]
     try:
         explicit = tenant_chat_policy(tenant)
     except Exception:  # noqa: BLE001  fail closed: policy_unavailable blocks the answer, logged
-        logging.exception("chat answer policy: tenant chat_policy unreadable")
+        logging.error("chat answer policy unreadable")
         metrics_registry.increment("chat_answer_policy_error_total", "chat_policy")
         policy.update(blocked=True, block_reason="policy_unavailable")
         return policy
@@ -1238,7 +1238,7 @@ def _llm_mode_for(tenant_id: str) -> str:
 
         return llm.generation_mode(tenant_id)
     except Exception:  # noqa: BLE001  only picks between llm / extractive; "llm" then fails closed in the caller
-        logging.warning("generation mode of tenant could not be resolved; using the configured mode", exc_info=True)
+        logging.warning("generation mode of tenant could not be resolved; using the configured mode")
         return config.resolve_chat_generation_mode()
 
 
@@ -1316,7 +1316,8 @@ def _mark_for_review(payload: Dict[str, Any], event: Optional[Dict[str, Any]], p
 
 
 def _approved_lookups_allowed(policy: Dict[str, Any], staging_collection: Optional[str]) -> bool:
-    return not staging_collection and bool(policy.get("allow_exact_answer", True))
+    # Direct approved answers lack a trusted mapping to their source documents.
+    return not document_policy.active() and not staging_collection and bool(policy.get("allow_exact_answer", True))
 
 
 def _keyword_index_refreshing() -> bool:
@@ -1327,7 +1328,7 @@ def _keyword_index_refreshing() -> bool:
     try:
         return bool(keyword_index_refreshing())
     except Exception:  # noqa: BLE001  unknown refresh state: the answer is not cached, logged
-        logging.warning("keyword index refresh state unknown; the answer is not cached", exc_info=True)
+        logging.warning("keyword index refresh state unknown; the answer is not cached")
         return True  # unknown: do not cache
 
 
@@ -1341,6 +1342,8 @@ def _chat_cache_key(question: str, *, api_auth: Any, answer_policy: Dict[str, An
     The caller's access scope is part of the key (answer_cache.access_scope_digest); a caller whose scope cannot be
     determined while retrieval is ACL-filtered is not cached (fail closed). The tenant answer policy's LLM switch is
     part of the key too, so a tenant switched to "no LLM" is not served answers an LLM wrote before."""
+    if document_policy.active() and not answer_evidence.enabled():
+        return None
     scope = answer_cache.access_scope_digest(api_auth)
     if scope is None:
         metrics_registry.increment("chat_cache_skip_total", "access_scope_unknown")
@@ -1394,7 +1397,7 @@ def _record_answer_evidence(request_id: str, tenant_id: str, payload: Dict[str, 
         )
         return record if answer_evidence.record_evidence(record) else None
     except Exception:  # noqa: BLE001  evidence never breaks an answer; logged
-        logging.exception("answer evidence not recorded request_id=%s", request_id)
+        logging.error("answer evidence not recorded request_id=%s", request_id)
 
 
 def _server_request_id(trace: Optional[Dict[str, Any]]) -> str:
@@ -1458,7 +1461,7 @@ def _resolve_rag_profile_id(req: ChatRequest, staging_collection: Optional[str],
 def _conversation_question(req: ChatRequest, api_auth, tenant_id: str):
     """(question used for retrieval, trace or None) — 5-11 follow-up completion."""
     enabled = str(os.getenv("CONVERSATION_CONTEXT_ENABLED", "")).strip().lower() in {"1", "true", "yes", "on"}
-    if not (enabled and req.thread_id and conversation_store.conversation_history_enabled()):
+    if not (enabled and req.thread_id and conversation_store.history_available()):
         return req.question, None
     turns = conversation_store.get_thread(tenant_id, _conversation_identity(api_auth), req.thread_id)
     result = conversation_context.contextualize(req.question, turns)
@@ -1477,12 +1480,18 @@ def _annotate_collection_event(event: Dict[str, Any], collection_name: Optional[
         event["query_collection_mode"] = "staging"
 
 
+def _require_current_grants(tenant: str) -> None:
+    if not document_policy.current(tenant):
+        raise HTTPException(status_code=403, detail="document authorization unavailable")
+
+
 @router.post("/chat")
 def chat(req: ChatRequest, api_auth: ApiAuthContext = Depends(require_api_auth_rate_limited), request: Request = None):
     request_stats.total_requests += 1
     metrics_registry.note_request()
     tenant_id = normalize_tenant_id(req.tenant_id)
     enforce_tenant_authorization(api_auth, tenant_id)
+    _require_current_grants(tenant_id)
     set_audit_actor(api_auth)
     answer_policy = resolve_chat_answer_policy(tenant_id)
     _enforce_chat_answer_policy(answer_policy, tenant_id=tenant_id, endpoint="chat", req_question=req.question,
@@ -1563,6 +1572,7 @@ def chat(req: ChatRequest, api_auth: ApiAuthContext = Depends(require_api_auth_r
                         cache_key_digest=answer_cache.key_digest(cache_key), access_scope=answer_cache.access_scope_digest(api_auth)))):
                 cached = None
             if cached is not None:
+                _require_current_grants(tenant_id)
                 # A cache hit is a new answer event: a new request id, with the origin request referenced.
                 hit_request_id = answer_evidence.new_request_id()
                 origin = _cache_origin(cached)
@@ -1591,6 +1601,7 @@ def chat(req: ChatRequest, api_auth: ApiAuthContext = Depends(require_api_auth_r
                 _record_chat_outcome_metrics(answer_mode=str(cached.get("answer_mode") or "grounded"))
                 records_hook.record_chat(api_auth, request, tenant_id=tenant_id, question=req.question, payload=hit,
                                          request_id=hit_request_id, trace_id=req.trace_id, source="cache")
+                _require_current_grants(tenant_id)
                 return hit
 
         llm_context = _extractive_only_context(answer_policy, tenant_id)
@@ -1610,6 +1621,7 @@ def chat(req: ChatRequest, api_auth: ApiAuthContext = Depends(require_api_auth_r
         answer_kwargs["rag_profile_id"] = rag_profile_id
         with search_mode.deep_mode(bool(req.deep)), llm_context():
             ans, trace = answer_query_with_trace(question_for_answer, **answer_kwargs)
+        _require_current_grants(tenant_id)
         request_id = _server_request_id(trace)
         chat_event = {
             "request_id": request_id,
@@ -1668,18 +1680,22 @@ def chat(req: ChatRequest, api_auth: ApiAuthContext = Depends(require_api_auth_r
             # user's earlier question) or request ids; another caller in the
             # tenant asking the same wording must not see them. The internal
             # origin (request, generation, key digest) is kept for provenance.
+            _require_current_grants(tenant_id)
             answer_cache.put(cache_key, _cache_entry(payload, evidence=evidence))
         records_hook.record_chat(api_auth, request, tenant_id=tenant_id, question=req.question, payload=payload, trace=trace,
                                  request_id=request_id, trace_id=req.trace_id)
+        _require_current_grants(tenant_id)
         return payload
     except Exception as exc:
+        _require_current_grants(tenant_id)
         request_stats.error_requests += 1
         metrics_registry.note_error()
         generation_error = _generation_error_payload(exc)
+        failure_id = answer_evidence.new_request_id()
         append_audit_event(
             "chat",
             {
-                "request_id": None,
+                "request_id": failure_id,
                 "trace_id": req.trace_id,
                 "tenant_id": tenant_id,
                 "question": req.question,
@@ -1687,7 +1703,10 @@ def chat(req: ChatRequest, api_auth: ApiAuthContext = Depends(require_api_auth_r
                 "error_type": generation_error[1].get("error_type") if generation_error else None,
             },
         )
-        logging.exception("chat failed trace_id=%s", req.trace_id)
+        logging.error(
+            "chat failed request_id=%s error_type=%s", failure_id,
+            generation_error[1].get("error_type") if generation_error else "internal_error",
+        )
         _record_provider_error_metric(generation_error)
         if generation_error:
             return JSONResponse(status_code=generation_error[0], content=generation_error[1])
@@ -1720,6 +1739,7 @@ def chat_stream(req: ChatRequest, api_auth: ApiAuthContext = Depends(require_api
     # Raise before the StreamingResponse is constructed so an unauthorized
     # tenant gets a plain 403 and no stream ever starts.
     enforce_tenant_authorization(api_auth, tenant_id)
+    _require_current_grants(tenant_id)
     set_audit_actor(api_auth)
     # The tenant answer policy of /chat; a blocked tenant gets a plain 403 before the stream starts.
     answer_policy = resolve_chat_answer_policy(tenant_id)
@@ -1734,6 +1754,8 @@ def chat_stream(req: ChatRequest, api_auth: ApiAuthContext = Depends(require_api
     def _events():
         set_audit_actor(api_auth)
         try:
+            if not document_policy.current(tenant_id):
+                return
             approved = _approved_qa_lookup(question_for_answer, tenant_id=tenant_id) if approved_allowed else None
             if approved is not None:
                 payload = _approved_chat_payload(approved)
@@ -1809,6 +1831,8 @@ def chat_stream(req: ChatRequest, api_auth: ApiAuthContext = Depends(require_api
                             cache_key_digest=answer_cache.key_digest(cache_key), access_scope=answer_cache.access_scope_digest(api_auth)))):
                     cached = None
                 if cached is not None:
+                    if not document_policy.current(tenant_id):
+                        return
                     hit_request_id = answer_evidence.new_request_id()
                     origin = _cache_origin(cached)
                     hit = _cache_hit_payload(cached, request_id=hit_request_id, trace_id=req.trace_id,
@@ -1829,6 +1853,8 @@ def chat_stream(req: ChatRequest, api_auth: ApiAuthContext = Depends(require_api
                     records_hook.record_chat(api_auth, request, tenant_id=tenant_id, question=req.question,
                                              payload=hit, request_id=hit_request_id, trace_id=req.trace_id,
                                              source="cache")
+                    if not document_policy.current(tenant_id):
+                        return
                     yield _sse_event("final", hit)
                     return
             llm_context = _extractive_only_context(answer_policy, tenant_id)
@@ -1851,6 +1877,8 @@ def chat_stream(req: ChatRequest, api_auth: ApiAuthContext = Depends(require_api
             for name, payload in _iterate_in_context(llm_context, search_mode.iterate_in_mode(
                 bool(req.deep), answer_query_stream(question_for_answer, **stream_kwargs)
             )):
+                if not document_policy.current(tenant_id):
+                    return
                 if name == "final":
                     result, trace = payload
                     request_id = _server_request_id(trace)
@@ -1874,10 +1902,16 @@ def chat_stream(req: ChatRequest, api_auth: ApiAuthContext = Depends(require_api
                     evidence = _record_answer_evidence(request_id, tenant_id, final_payload, trace=trace, collection=staging_collection,
                                                        cache_key=cache_key, trace_id=req.trace_id, streamed=True, api_auth=api_auth)
                     if cache_key is not None and (not answer_evidence.enabled() or evidence is not None) and _cacheable(final_payload, result.guard_reason, result.used_fallback):
+                        if not document_policy.current(tenant_id):
+                            return
                         answer_cache.put(cache_key, _cache_entry(final_payload, evidence=evidence))
+                    if not document_policy.current(tenant_id):
+                        return
                     yield _sse_event("final", final_payload)
                 else:
                     yield _sse_event(name, payload)
+            if not document_policy.current(tenant_id):
+                return
             if result is not None and trace is not None:
                 stream_event = {
                     "request_id": request_id,
@@ -1916,6 +1950,8 @@ def chat_stream(req: ChatRequest, api_auth: ApiAuthContext = Depends(require_api
                     used_fallback=bool(trace.get("final_used_fallback", result.used_fallback)),
                 )
         except Exception as exc:
+            if not document_policy.current(tenant_id):
+                return
             request_stats.error_requests += 1
             metrics_registry.note_error()
             generation_error = _generation_error_payload(exc)
@@ -1925,10 +1961,11 @@ def chat_stream(req: ChatRequest, api_auth: ApiAuthContext = Depends(require_api
                 if generation_error
                 else {"detail": "internal error", "error_type": None}
             )
+            failure_id = answer_evidence.new_request_id()
             append_audit_event(
                 "chat",
                 {
-                    "request_id": None,
+                    "request_id": failure_id,
                     "trace_id": req.trace_id,
                     "tenant_id": tenant_id,
                     "question": req.question,
@@ -1937,7 +1974,10 @@ def chat_stream(req: ChatRequest, api_auth: ApiAuthContext = Depends(require_api
                     "streamed": True,
                 },
             )
-            logging.exception("chat_stream failed trace_id=%s", req.trace_id)
+            logging.error(
+                "chat_stream failed request_id=%s error_type=%s", failure_id,
+                content.get("error_type") or "internal_error",
+            )
             yield _sse_event("error", content)
 
     return StreamingResponse(_run_in_captured_context(_events()), media_type="text/event-stream")
@@ -1957,6 +1997,9 @@ def chat_product_preview(req: ProductPreviewChatRequest, api_auth: ApiAuthContex
     trace_id = request_id
     tenant_id = (req.tenant_id or "default").strip() or "default"
     enforce_tenant_authorization(api_auth, tenant_id)
+    if document_policy.active():
+        # No document-level provenance for preview, diagnostics or completion.
+        raise HTTPException(status_code=404, detail="not found")
     set_audit_actor(api_auth)
     top_k = max(1, min(int(req.top_k or 3), 10))
     keyword_profile = req.keyword_profile
@@ -2348,6 +2391,9 @@ def chat_suggest(
     # neither logged nor audited.
     tenant = normalize_tenant_id(tenant_id)
     enforce_tenant_authorization(api_auth, tenant)
+    if document_policy.active():
+        # No document-level provenance for preview, diagnostics or completion.
+        raise HTTPException(status_code=404, detail="not found")
     index = _approved_qa_index_for(tenant)
     if index is None:
         return {"suggestions": []}
@@ -2360,6 +2406,7 @@ def search(req: SearchRequest, api_auth: ApiAuthContext = Depends(require_api_au
     metrics_registry.note_request()
     tenant_id = normalize_tenant_id(req.tenant_id)
     enforce_tenant_authorization(api_auth, tenant_id)
+    _require_current_grants(tenant_id)
     set_audit_actor(api_auth)
     search_policy = resolve_chat_answer_policy(tenant_id)
     _enforce_chat_answer_policy(search_policy, tenant_id=tenant_id, endpoint="search", req_question=req.query,
@@ -2391,15 +2438,19 @@ def search(req: SearchRequest, api_auth: ApiAuthContext = Depends(require_api_au
             collection_name=staging_collection,
             create_collection_if_missing=not bool(staging_collection),
         )
+        if document_policy.active():
+            hits = [hit for hit in hits if document_policy.allows(hit.metadata, staging_collection)]
+            _require_current_grants(tenant_id)
         return {
             **_collection_meta(staging_collection),
             "tenant_id": tenant_id,
             "hits": [
-                {"text": h.text, "metadata": {k: v for k, v in h.metadata.items() if k not in {"_evidence_source_row_sha256", "_evidence_parent_generation"}}, "score": h.score}
+                {"text": h.text, "metadata": {k: v for k, v in h.metadata.items() if k not in {"_evidence_source_row_sha256", "_evidence_parent_generation", "_document_proof"}}, "score": h.score}
                 for h in hits
             ]
         }
     except Exception:
+        _require_current_grants(tenant_id)
         request_stats.error_requests += 1
         metrics_registry.note_error()
         logging.exception("search failed trace_id=%s", req.trace_id)
@@ -2412,6 +2463,9 @@ def search_debug(req: SearchDebugRequest, api_auth: ApiAuthContext = Depends(req
     metrics_registry.note_request()
     tenant_id = normalize_tenant_id(req.tenant_id)
     enforce_tenant_authorization(api_auth, tenant_id)
+    if document_policy.active():
+        # No document-level provenance for preview, diagnostics or completion.
+        raise HTTPException(status_code=404, detail="not found")
     set_audit_actor(api_auth)
     staging_collection = _resolve_staging_collection(req.staging_collection, tenant_id=tenant_id)
     try:

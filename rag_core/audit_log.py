@@ -23,7 +23,8 @@ left (verify_chain starts from the anchor). Free text written by users
 treated like the question.
 Write failures are counted (write_failure_count) for metrics and alerts.
 Kind "evidence" (rag_core/answer_evidence.py, AUDIT_EVIDENCE_ENABLED) has its own file, evidence_events.jsonl;
-it holds ids and hashes only.
+it may include source metadata. Production chat events have a stricter
+field policy at persistence time, independent of the evidence record.
 """
 
 import hashlib
@@ -37,6 +38,7 @@ from threading import Lock
 from typing import Any, Dict, Optional
 
 import config
+from rag_core.chat_storage_policy import TENANT_PATTERN, minimal_storage
 
 
 _MAX_STRING_CHARS = 1000
@@ -288,7 +290,8 @@ class _FileLock:
 
 
 def _write(path: Path, payload: Dict[str, Any]) -> None:
-    payload.setdefault("actor", _ACTOR.get())
+    if payload.get("kind") not in {"chat", "evidence"} or not minimal_storage():
+        payload.setdefault("actor", _ACTOR.get())
     _protect_questions(payload)
     key = str(path)
     with _LOCK:
@@ -319,12 +322,68 @@ def append_audit_event(kind: str, event: dict) -> None:
     _append_audit_event(kind, event)
 
 
+# The handler still builds the complete event. Only this projection is persisted
+# for production chat or explicit drop. New text fields must not opt in by accident.
+_CHAT_OPERATION_FIELDS = frozenset({
+    "request_id", "origin_request_id", "tenant_id", "answer_mode", "guard_reason",
+    "intent", "used_fallback", "citations_count", "latency_ms", "cache_hit", "streamed",
+    "retrieval_required", "llm_used", "llm_allowed", "review_required", "review_reason",
+    "query_collection_mode", "tenant_profile_decision", "error", "error_type",
+})
+
+
+def _minimal_chat_fields(event: dict) -> dict:
+    # Free text can appear even in classification and error fields. Keep
+    # operational counters and bounded identifiers without a caller identity.
+    result = {}
+    for key in ("cache_hit", "streamed", "used_fallback", "retrieval_required",
+                "llm_used", "llm_allowed", "review_required"):
+        if type(event.get(key)) is bool:
+            result[key] = event[key]
+    for key in ("latency_ms", "citations_count"):
+        if type(event.get(key)) in (int, float):
+            result[key] = event[key]
+    for key, pattern in (("request_id", r"[a-f0-9]{12}(?:[a-f0-9]{20})?"),
+                         ("tenant_id", TENANT_PATTERN)):
+        if type(event.get(key)) is str and re.fullmatch(pattern, event[key]):
+            result[key] = event[key]
+    if event.get("error"):
+        result["error"] = "chat failed"
+    if event.get("answer_mode") in ("grounded", "grounded_extractive", "fallback", "approved_exact_match"):
+        result["answer_mode"] = event["answer_mode"]
+    return result
+
+
+def _chat_log_fields(event: dict) -> dict:
+    if minimal_storage():
+        return _minimal_chat_fields(event)
+    production = os.getenv("APP_ENV", "").strip().lower() == "production"
+    mode = _question_mode()
+    if not production and mode != "drop":
+        return event
+    result = {
+        k: v for k, v in event.items()
+        if k in _CHAT_OPERATION_FIELDS and (v is None or type(v) in (str, int, float, bool))
+    }
+    if mode == "hash" and isinstance(event.get("question"), str):
+        # _write applies the existing hash policy after bounding the text.
+        result["question"] = event["question"]
+    return result
+
+
 def _append_audit_event(kind: str, event: dict) -> bool:
     try:
         path = _audit_path(kind)
         if path is None:
             return False
-        payload = _bounded(dict(event or {}))
+        fields = dict(event or {})
+        if kind == "chat":
+            fields = _chat_log_fields(fields)
+        elif kind == "evidence" and minimal_storage():
+            from rag_core.answer_evidence import minimal_evidence
+
+            fields = minimal_evidence(fields)
+        payload = _bounded(fields)
         payload["timestamp"] = datetime.now(timezone.utc).isoformat()
         payload["kind"] = kind
         _write(path, payload)

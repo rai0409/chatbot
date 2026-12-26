@@ -322,3 +322,32 @@ def test_real_pipeline_keeps_evidence_when_corpus_changes_during_generation(env,
     assert record['cited'][0]['source_row_sha256'] == text_sha256(original)
     assert record['active_generation_id'] == 'gen-1'
     assert payload['citations'] and '_evidence_source_row_sha256' not in str(payload)
+
+
+@pytest.mark.parametrize("streamed", [False, True])
+@pytest.mark.parametrize("provider_status", [None, 429, 503])
+def test_chat_failure_log_uses_server_id_without_exception_text(env, monkeypatch, caplog, streamed, provider_status):
+    monkeypatch.setenv("AUDIT_QUESTION_MODE", "drop")
+    monkeypatch.setattr(config, "AUDIT_CHAT_ENABLED", True)
+
+    def fail(*args, **kwargs):
+        exc = RuntimeError("C2D_TEST_EXCEPTION")
+        exc.status_code = provider_status
+        raise exc
+
+    monkeypatch.setattr(chat_router, "answer_query_with_trace", fail)
+    monkeypatch.setattr(chat_router, "answer_query_stream", fail)
+    url = "/chat/stream" if streamed else "/chat"
+    res = env.client.post(url, json={"question": "C2D_TEST_QUERY", "trace_id": "C2D_TEST_CLIENT"})
+    if streamed:
+        assert res.status_code == 200 and "event: error" in res.text and "event: final" not in res.text
+    else:
+        assert res.status_code == (provider_status or 500)
+    kind = {None: "internal_error", 429: "rate_limited", 503: "provider_unavailable"}[provider_status]
+    raw = answer_evidence.evidence_path().with_name("chat_events.jsonl").read_text(encoding="utf-8")
+    row = json.loads(raw.splitlines()[-1])
+    assert row["request_id"] and row["error_type"] == (kind if provider_status else None)
+    assert "request_id=" + row["request_id"] in caplog.text
+    assert "error_type=" + kind in caplog.text
+    assert "C2D_TEST_" not in raw + caplog.text + res.text
+    assert not any(r.exc_info for r in caplog.records if row["request_id"] in r.getMessage())
